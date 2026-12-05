@@ -1,0 +1,64 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>课表值班排班</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header><div><span class="eyebrow">NEPU DUTY</span><h1>课表值班排班</h1><p>登录教务系统、读取课表、提交给管理员，三步完成。</p></div><span id="sessionBadge" class="badge">未登录</span></header>
+  <main>
+    <div class="steps" role="list" aria-label="当前步骤">
+      <span class="steps-label">当前步骤</span>
+      <div class="step-item active" data-step="1" role="listitem" aria-current="step"><b>1</b>登录教务系统</div>
+      <div class="step-item" data-step="2" role="listitem"><b>2</b>确认我的课表</div>
+      <div class="step-item" data-step="3" role="listitem"><b>3</b>提交给管理员</div>
+    </div>
+
+    <section class="panel step active" data-panel="1">
+      <div class="panel-head">
+        <div><h2>登录教务系统</h2><p>在下面的窗口里完成学校登录，登录状态只用于读取你自己的课表。</p></div>
+        <div class="actions"><button id="reloadLogin" class="secondary">重新加载</button><button id="openLogin" class="secondary">新窗口打开</button></div>
+      </div>
+      <div class="security">账号密码只在学校页面里输入，本站不保存密码。</div>
+      <div class="hint">支持学号/工号 + 密码，也支持微信、企业微信扫码。<br>手机上扫码确认后，窗口跳回登录页是正常现象，直接点下面的「我已登录」即可。</div>
+      <div id="mobileLoginBox" class="mobile-login" hidden>
+        <p>登录页按桌面版显示，可双指放大输入；也可以点按钮全屏打开。</p>
+        <a id="mobileLoginLink" class="link-btn" href="/school/Logon.do?method=logonByDBDLOauth2">全屏打开登录页</a>
+      </div>
+      <div class="frame-wrap" id="frameWrap">
+        <iframe id="schoolFrame" title="东北电力大学统一身份认证" sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-downloads" data-login-src="/school/Logon.do?method=logonByDBDLOauth2"></iframe>
+      </div>
+      <div id="loginStatus" class="status" role="status" aria-live="polite"></div>
+      <div class="footer-actions"><button id="completeLogin">我已登录，下一步 →</button></div>
+    </section>
+
+    <section class="panel step" data-panel="2">
+      <div class="panel-head">
+        <div><h2>确认我的课表</h2><p>自动读取本学期课表，核对课程、周次和节次无误后继续。</p></div>
+        <div class="actions"><input id="semester" placeholder="学期（留空为当前学期）"><button id="loadSchedule">读取课表</button></div>
+      </div>
+      <div id="scheduleStatus" class="status" role="status" aria-live="polite">点击右上角「读取课表」开始。</div>
+      <div class="table-wrap"><table><thead><tr><th>星期</th><th>课程</th><th>周次</th><th>节次</th><th>地点</th></tr></thead><tbody id="courseRows"><tr><td colspan="5" class="empty">点击「读取课表」后显示课程</td></tr></tbody></table></div>
+      <div class="footer-actions"><button class="secondary" data-prev="1">← 返回登录</button><button data-next="3">课表正确，下一步 →</button></div>
+    </section>
+
+    <section class="panel step" data-panel="3">
+      <div class="panel-head">
+        <div><h2>提交给管理员</h2></div>
+      </div>
+      <div class="form-grid">
+        <label>姓名<input id="memberName" placeholder="留空可自动读取"></label>
+        <label>部门<select id="dept"><option value="">请选择部门</option><option value="网安组">网安组</option><option value="智创组">智创组</option><option value="媒体组">媒体组</option></select></label>
+      </div>
+      <p class="muted">值班时间：周一至周五，第二、三、四大节；同一人一天最多一个班。</p>
+      <div class="actions top-gap"><button id="saveMember">提交我的课表</button></div>
+      <div id="memberStatus" class="status" role="status" aria-live="polite"></div>
+      <div id="members" class="members"></div>
+      <div class="footer-actions"><button class="secondary" data-prev="2">← 返回课表</button></div>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

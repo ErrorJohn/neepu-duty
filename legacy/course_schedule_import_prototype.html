@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>课表导入与值班排班</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, "Microsoft YaHei", sans-serif; }
+    body { margin: 0; background: #0f172a; color: #e5e7eb; }
+    main { max-width: 1180px; margin: auto; padding: 32px 20px 60px; }
+    h1 { margin: 0 0 8px; font-size: 30px; }
+    .muted { color: #94a3b8; }
+    .card { background: #172033; border: 1px solid #2b3a55; border-radius: 16px; padding: 20px; margin-top: 18px; box-shadow: 0 12px 30px #0002; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    button, input[type=file] { border: 0; border-radius: 10px; padding: 11px 15px; font: inherit; }
+    button { background: #38bdf8; color: #082f49; font-weight: 700; cursor: pointer; }
+    button.secondary { background: #334155; color: #e2e8f0; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    label { display: grid; gap: 6px; color: #cbd5e1; }
+    input[type=text], select { background: #0f172a; color: #e5e7eb; border: 1px solid #475569; border-radius: 8px; padding: 9px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    #status { margin-top: 14px; min-height: 24px; color: #bae6fd; white-space: pre-wrap; }
+    .warning { color: #fde68a; }
+    table { border-collapse: collapse; width: 100%; margin-top: 15px; font-size: 14px; }
+    th, td { border-bottom: 1px solid #334155; padding: 10px 8px; text-align: left; vertical-align: top; }
+    th { color: #7dd3fc; background: #1e293b; position: sticky; top: 0; }
+    .table-wrap { overflow: auto; max-height: 520px; }
+    code { color: #bae6fd; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>课表导入与值班排班</h1>
+    <p class="muted">从东北电力大学教务系统导入当前登录用户的 CSV 课表。不会读取、保存或上传登录 Cookie。</p>
+
+    <section class="card">
+      <div class="actions">
+        <button id="loginBtn">先登录教务系统</button>
+        <button id="openScheduleBtn" class="secondary">打开课表页面</button>
+        <button id="checkLoginBtn" class="secondary">检查登录状态</button>
+      </div>
+      <p class="muted">首次使用请点击“先登录教务系统”，在新标签页完成登录；登录后再回到本页面点击“打开课表页面”或“导入课表”。本页面不会读取 Cookie。</p>
+    </section>
+
+    <section class="card">
+      <div class="grid">
+        <label>学年学期
+          <input id="semester" type="text" value="2026-2027-1" />
+        </label>
+        <label>导入方式
+          <select id="mode">
+            <option value="extension">浏览器扩展自动导出（推荐）</option>
+            <option value="file">选择已下载 CSV</option>
+          </select>
+        </label>
+        <div>
+          <strong>不需要填写 kbjcmsid</strong>
+          <p class="muted">扩展会在教务系统课表页面自动发现动态参数；普通网页只保留 CSV 文件导入。</p>
+        </div>
+      </div>
+      <div class="actions" style="margin-top:16px">
+        <button id="importBtn">从扩展导入 JSON</button>
+        <button id="extensionHelpBtn" class="secondary">查看扩展安装说明</button>
+        <button id="fileBtn" class="secondary">选择 CSV 文件（备用）</button>
+        <button id="extensionBtn" class="secondary">打开教务系统课表</button>
+        <input id="csvFile" type="file" accept=".csv,text/csv" hidden />
+      </div>
+      <div id="status" role="status"></div>
+      <p class="muted">推荐流程：打开教务系统课表页 → 点击扩展“自动获取当前课表 JSON” → 回到本页点击“从扩展导入 JSON”。CSV 仅作为备用方式。</p>
+    </section>
+
+    <section class="card">
+      <div class="actions" style="justify-content:space-between">
+        <div><strong>课程预览</strong> <span id="count" class="muted">0 门</span></div>
+        <button id="downloadJson" class="secondary" disabled>下载结构化 JSON</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>课程</th><th>教师</th><th>星期</th><th>节次</th><th>周次</th><th>地点</th><th>原始数据</th></tr></thead>
+          <tbody id="courseRows"><tr><td colspan="7" class="muted">尚未导入课表</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+<script>
+  const LOGIN_URL = 'https://jwxt.neepu.edu.cn/Logon.do?method=logonByDBDLOauth2';
+  const SCHEDULE_PAGE = 'https://jwxt.neepu.edu.cn/jsxsd/xskb/xskb_list.do';
+  const EXPORT_BASE = 'https://jwxt.neepu.edu.cn/jsxsd/xskb/xskb_print.do';
+  const $ = (id) => document.getElementById(id);
+  let courses = [];
+
+  $('loginBtn').addEventListener('click', () => window.open(LOGIN_URL, '_blank', 'noopener'));
+  $('openScheduleBtn').addEventListener('click', () => window.open(SCHEDULE_PAGE, '_blank', 'noopener'));
+  $('checkLoginBtn').addEventListener('click', checkLogin);
+  $('fileBtn').addEventListener('click', () => $('csvFile').click());
+  $('extensionBtn').addEventListener('click', () => window.open(SCHEDULE_PAGE, '_blank', 'noopener'));
+  window.addEventListener('message', event => {
+    if (event.origin !== window.location.origin) return;
+    if (event.data?.type === 'NEEPU_SCHEDULE_JSON') importScheduleJson(event.data.data);
+  });
+  window.addEventListener('storage', event => {
+    if (event.key === 'neepu-schedule-json' && event.newValue) importScheduleJson(JSON.parse(event.newValue));
+  });
+  $('csvFile').addEventListener('change', async (event) => {
+    const file = event.target.files[0];
+    if (file) await importCsvFile(file);
+  });
+  $('importBtn').addEventListener('click', importSchedule);
+  $('extensionHelpBtn').addEventListener('click', () => window.open('course_schedule_extension_README.md', '_blank'));
+  $('downloadJson').addEventListener('click', downloadJson);
+
+  async function checkLogin() {
+    setStatus('正在检查教务系统登录状态……');
+    try {
+      const response = await fetch(SCHEDULE_PAGE, { credentials: 'include', redirect: 'follow' });
+      const finalUrl = response.url || '';
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (/logon|login/i.test(finalUrl)) {
+        setStatus('当前浏览器会话尚未登录，请点击“先登录教务系统”完成登录。', true);
+        return false;
+      }
+      setStatus('检测到教务系统页面可访问。普通网页仍可能因 CORS 无法读取导出响应；如失败请手动下载 CSV。');
+      return true;
+    } catch (error) {
+      setStatus(`无法自动检查登录状态：${error.message}\n请先登录，然后在教务系统页面点击“导出”，再选择 CSV 文件。`, true);
+      return false;
+    }
+  }
+
+  async function importSchedule() {
+    if ($('mode').value === 'file') return $('csvFile').click();
+    setStatus('请打开教务系统课表页面，在扩展弹窗点击“自动获取当前课表 JSON”，然后回到本页再次点击此按钮。');
+    window.open(SCHEDULE_PAGE, '_blank', 'noopener');
+  }
+
+  function importScheduleJson(data) {
+    if (!data?.courses?.length) return setStatus('扩展返回的课表为空，请确认当前打开的是“我的课表”页面。', true);
+    courses = data.courses.map(item => ({
+      course: item.course || item.lines?.[0] || item.text,
+      teacher: item.teacher || item.lines?.[1] || '',
+      day: item.day || '', periods: item.periods || '', weeks: item.weeks || '',
+      location: item.location || '', raw: item
+    }));
+    renderCourses();
+    setStatus(`JSON 导入成功：读取到 ${courses.length} 个课表单元。`);
+  }
+
+  async function importCsvFile(file) {
+    try {
+      setStatus(`正在读取 ${file.name}……`);
+      importCsvText(await file.text(), file.name);
+    } catch (error) {
+      setStatus(`CSV 读取失败：${error.message}`, true);
+    }
+  }
+
+  function importCsvText(text, source) {
+    try {
+      courses = parseCsv(text);
+      renderCourses();
+      setStatus(`导入成功（${source}）：解析到 ${courses.length} 门课程。`);
+    } catch (error) {
+      setStatus(`CSV 解析失败：${error.message}`, true);
+    }
+  }
+
+  function parseCsv(text) {
+    text = text.replace(/^\uFEFF/, '');
+    const rows = parseCsvRows(text);
+    if (rows.length < 2) throw new Error('CSV 没有足够的数据行');
+    const headers = rows[0].map(normalize);
+    return rows.slice(1).filter(row => row.some(Boolean)).map(row => {
+      const raw = Object.fromEntries(headers.map((h, i) => [h || `字段${i + 1}`, row[i] || '']));
+      return {
+        course: pick(raw, ['课程名称','课程','课程名','科目','course','name']),
+        teacher: pick(raw, ['教师','任课教师','老师','teacher']),
+        day: pick(raw, ['星期','上课星期','周几','day']),
+        periods: pick(raw, ['节次','上课节次','时间','period','periods']),
+        weeks: pick(raw, ['周次','上课周次','教学周','weeks','week']),
+        location: pick(raw, ['地点','上课地点','教室','上课教室','location','room']),
+        raw
+      };
+    });
+  }
+
+  function parseCsvRows(text) {
+    const rows = []; let row = []; let cell = ''; let quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i], next = text[i + 1];
+      if (ch === '"' && quoted && next === '"') { cell += '"'; i++; continue; }
+      if (ch === '"') { quoted = !quoted; continue; }
+      if (ch === ',' && !quoted) { row.push(cell.trim()); cell = ''; continue; }
+      if ((ch === '\n' || ch === '\r') && !quoted) {
+        if (ch === '\r' && next === '\n') i++;
+        row.push(cell.trim()); cell = '';
+        if (row.some(Boolean)) rows.push(row);
+        row = []; continue;
+      }
+      cell += ch;
+    }
+    if (cell || row.length) { row.push(cell.trim()); rows.push(row); }
+    return rows;
+  }
+
+  function normalize(value) { return String(value || '').trim().toLowerCase().replace(/[\s_\-()（）]/g, ''); }
+  function pick(raw, names) {
+    for (const name of names) {
+      const key = normalize(name);
+      const found = Object.keys(raw).find(k => k === key || k.includes(key) || key.includes(k));
+      if (found && raw[found]) return raw[found];
+    }
+    return '';
+  }
+  function renderCourses() {
+    $('count').textContent = `${courses.length} 门`;
+    $('downloadJson').disabled = !courses.length;
+    $('courseRows').innerHTML = courses.length ? courses.map(item => `<tr>
+      <td>${escapeHtml(item.course)}</td><td>${escapeHtml(item.teacher)}</td><td>${escapeHtml(item.day)}</td>
+      <td>${escapeHtml(item.periods)}</td><td>${escapeHtml(item.weeks)}</td><td>${escapeHtml(item.location)}</td>
+      <td><code>${escapeHtml(JSON.stringify(item.raw))}</code></td></tr>`).join('') : '<tr><td colspan="7">没有识别到课程</td></tr>';
+  }
+  function downloadJson() {
+    const blob = new Blob([JSON.stringify({ semester: $('semester').value, courses }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'schedule.json'; a.click(); URL.revokeObjectURL(a.href);
+  }
+  function setStatus(message, warning = false) { $('status').textContent = message; $('status').className = warning ? 'warning' : ''; }
+  function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
+</script>
+</body>
+</html>

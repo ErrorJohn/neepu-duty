@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "NEEPU Schedule Importer",
+  "version": "1.0.0",
+  "description": "Find the current schedule export request and download CSV.",
+  "permissions": ["activeTab", "scripting", "downloads"],
+  "host_permissions": ["https://jwxt.neepu.edu.cn/*"],
+  "action": {
+    "default_title": "Import schedule",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://jwxt.neepu.edu.cn/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

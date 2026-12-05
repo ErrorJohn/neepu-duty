@@ -1,0 +1,16 @@
+{
+  "name": "neepu-duty-scheduler",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "东北电力大学课表值班排班网站：服务器端受控反向代理登录教务系统，自动解析课表并汇总值班表。",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test \"test/*.test.mjs\"",
+    "check": "node --check server.mjs && node --check lib/app.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {}
+}

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>值班表管理</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header><div><span class="eyebrow">NEPU DUTY · ADMIN</span><h1>值班表管理</h1><p>选择教学周生成排班，需要时手动调整，然后导出。</p></div><span id="groupBadge" class="badge">未登录</span></header>
+  <main>
+    <section id="login" class="panel active" hidden>
+      <h2>管理员登录</h2>
+      <p>请输入管理密码后进入后台。</p>
+      <div class="form-grid">
+        <label>管理密码<input id="password" type="password" autocomplete="current-password" placeholder="请输入密码"></label>
+      </div>
+      <div class="actions top-gap"><button id="doLogin">登录</button><a class="link-btn secondary-link" href="/">返回成员页</a></div>
+      <div id="loginStatus" class="status" role="status" aria-live="polite"></div>
+    </section>
+
+    <section id="admin" class="panel active" hidden>
+      <div class="panel-head">
+        <div><h2>生成本周排班</h2><p>按成员课表的空闲时段自动排，每个人一天最多一个班。</p></div>
+        <div class="actions">
+          <label class="inline">教学周<input id="week" type="number" min="1" max="30" value="1"></label>
+          <button id="generate">生成值班表</button>
+          <button id="logout" class="secondary">退出</button>
+        </div>
+      </div>
+      <div id="status" class="status" role="status" aria-live="polite">选择教学周，点「生成值班表」。</div>
+      <div id="summary" class="summary"></div>
+      <div class="table-wrap"><table><thead><tr><th>星期</th><th>时段</th><th>值班成员</th><th>状态</th><th>操作</th></tr></thead><tbody id="rosterRows"><tr><td colspan="5" class="empty">还没有生成</td></tr></tbody></table></div>
+      <div id="counts" class="counts"></div>
+      <div class="footer-actions">
+        <button id="resetManual" class="secondary">清除本周手动调整</button>
+        <button id="copyText" class="secondary">复制为文本</button>
+        <button id="exportCsv" class="secondary">下载 CSV</button>
+        <button id="exportJson" class="secondary">下载 JSON</button>
+        <button id="print" class="secondary">打印</button>
+      </div>
+
+      <h2 class="section-title">已提交成员</h2>
+      <div id="members" class="members"></div>
+
+      <h2 class="section-title">分享给成员</h2>
+      <p class="muted">把下面这个地址发给成员，他们登录后填写姓名和部门即可提交课表。</p>
+      <div class="copy-row"><input id="memberUrl" readonly><button id="copyMemberUrl" class="secondary">复制</button></div>
+    </section>
+  </main>
+
+  <dialog id="editDialog" class="dialog">
+    <h2 id="editTitle">调整值班</h2>
+    <p class="muted">勾选这个时段值班的人（最多 3 人）。标「有课」的仍然可以选，但请确认能到岗。</p>
+    <div id="editList" class="edit-list"></div>
+    <div id="editHint" class="status" role="status" aria-live="polite"></div>
+    <div class="dialog-actions">
+      <button id="editClear" class="secondary">恢复自动</button>
+      <span class="spacer"></span>
+      <button id="editCancel" class="secondary">取消</button>
+      <button id="editSave">保存</button>
+    </div>
+  </dialog>
+
+  <script src="/admin.js"></script>
+</body>
+</html>

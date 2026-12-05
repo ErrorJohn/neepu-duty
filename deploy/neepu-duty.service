@@ -1,0 +1,30 @@
+[Unit]
+Description=NEEPU duty scheduler (课表值班排班)
+Documentation=file:/opt/neepu-duty/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=neepu
+Group=neepu
+WorkingDirectory=/opt/neepu-duty
+EnvironmentFile=/etc/neepu-duty.env
+ExecStart=/usr/bin/node /opt/neepu-duty/server.mjs
+Restart=on-failure
+RestartSec=3
+
+# 安全加固：只允许写入数据目录
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/neepu-duty
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target
