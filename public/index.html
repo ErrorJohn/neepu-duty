@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header><div><span class="eyebrow">NEPU DUTY</span><h1>课表值班排班</h1><p>登录教务系统、读取课表、提交给管理员，三步完成。</p></div><span id="sessionBadge" class="badge">未登录</span></header>
+  <header><div><span class="eyebrow">NEPU DUTY</span><h1>课表值班排班</h1></div><span id="sessionBadge" class="badge">未登录</span></header>
   <main>
     <div class="steps" role="list" aria-label="当前步骤">
       <span class="steps-label">当前步骤</span>
@@ -49,13 +49,12 @@
         <div><h2>提交给管理员</h2></div>
       </div>
       <div class="form-grid">
-        <label>姓名<input id="memberName" placeholder="留空可自动读取"></label>
+        <label>姓名<input id="memberName" placeholder="正在从教务系统读取" readonly></label>
         <label>部门<select id="dept"><option value="">请选择部门</option><option value="网安组">网安组</option><option value="智创组">智创组</option><option value="媒体组">媒体组</option></select></label>
       </div>
       <p class="muted">值班时间：周一至周五，第二、三、四大节；同一人一天最多一个班。</p>
       <div class="actions top-gap"><button id="saveMember">提交我的课表</button></div>
       <div id="memberStatus" class="status" role="status" aria-live="polite"></div>
-      <div id="members" class="members"></div>
       <div class="footer-actions"><button class="secondary" data-prev="2">← 返回课表</button></div>
     </section>
   </main>

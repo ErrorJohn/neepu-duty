@@ -159,7 +159,8 @@ sudo systemctl restart neepu-duty
 验证：
 
 ```bash
-curl -s http://127.0.0.1:8787/api/members
+curl -s http://127.0.0.1:8787/api/health
+# 成员名单仅能在 /admin 登录后查看
 ```
 
 ## 8. 备份与升级

@@ -2,12 +2,9 @@ const $ = id => document.getElementById(id);
 const LOGIN_SRC = $('schoolFrame').dataset.loginSrc;
 
 let schedule = null;
-const state = {
-  memberName: localStorage.getItem('memberName') || '',
-  dept: localStorage.getItem('memberDept') || ''
-};
-$('memberName').value = state.memberName;
-$('dept').value = state.dept;
+$('dept').value = localStorage.getItem('memberDept') || '';
+// 姓名只由当前教务会话读取；本地缓存不得决定提交身份。
+$('memberName').readOnly = true;
 
 function escapeHtml(v) {
   return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -37,33 +34,44 @@ function showStep(rawStep) {
   // 手机端内嵌窗口按桌面版宽度渲染再缩放，保证学校给的是桌面版页面。
   if (IS_MOBILE) layoutMobileFrame();
   if (n === 3) {
-    refreshMembers();
     detectName();
     updateSubmitState();
   }
 }
 
-// 从教务系统首页读取姓名，省去手动填写。
+// 从当前教务会话读取姓名，输入框始终只读。
+let namePromise = null;
 async function detectName() {
-  const input = $('memberName');
-  if (!input || input.value.trim()) return;
-  const apply = name => {
-    input.value = name;
-    localStorage.setItem('memberName', name);
-    input.dataset.auto = '1';
-    status('memberStatus', `姓名已从教务系统自动读取：${name}（可以修改）`, 'success');
-  };
-  try {
-    const result = await api('/api/profile');
-    if (result.name) return apply(result.name);
-  } catch { /* 服务端会话不可用时回退到浏览器会话 */ }
-  try {
-    const res = await fetch('/school/jsxsd/framework/xsMainV.htmlx', { cache: 'no-store' });
-    const html = await res.text();
-    const parsed = await api('/api/profile/parse', { method: 'POST', body: JSON.stringify({ html }) });
-    if (parsed.name) apply(parsed.name);
-  } catch { /* 读不到就留空让用户自己填 */ }
+  if (namePromise) return namePromise;
+  namePromise = (async () => {
+    const input = $('memberName');
+    input.value = '';
+    updateSubmitState();
+    status('memberStatus', '正在从教务系统读取姓名…');
+    try {
+      let name = '';
+      try {
+        const result = await api('/api/profile');
+        name = result.name || '';
+      } catch { /* 服务端会话不可用时回退到浏览器会话 */ }
+      if (!name) {
+        const res = await fetch('/school/jsxsd/framework/xsMainV.htmlx', { cache: 'no-store' });
+        const html = await res.text();
+        const parsed = await api('/api/profile/parse', { method: 'POST', body: JSON.stringify({ html }) });
+        name = parsed.name || '';
+      }
+      if (!name) throw new Error('教务系统尚未返回姓名');
+      input.value = name;
+      status('memberStatus', '已读取教务系统姓名，提交时将使用该姓名。', 'success');
+    } catch {
+      status('memberStatus', '未读取到教务系统姓名，请确认已登录，然后返回课表重新进入本页。', 'error');
+    } finally {
+      updateSubmitState();
+    }
+  })();
+  try { await namePromise; } finally { namePromise = null; }
 }
+
 document.querySelectorAll('[data-next]').forEach(b => { b.onclick = () => showStep(b.dataset.next); });
 document.querySelectorAll('[data-prev]').forEach(b => { b.onclick = () => showStep(b.dataset.prev); });
 
@@ -329,58 +337,46 @@ function renderCourses() {
 
 /* ------------------------------ 成员 ------------------------------ */
 
-// 三个条件齐了才允许提交，避免提交后才发现缺东西。
+// 姓名必须已从教务系统读取，且课表和部门齐全后才可提交。
 function updateSubmitState() {
   const ready = Boolean(schedule) && Boolean($('memberName').value.trim()) && Boolean($('dept').value);
   const btn = $('saveMember');
   btn.disabled = !ready;
-  btn.title = ready ? '' : (!schedule ? '请先读取课表' : (!$('memberName').value.trim() ? '请填写姓名' : '请选择部门'));
+  btn.title = ready ? '' : (!schedule ? '请先读取课表' : (!$('memberName').value.trim() ? '请先从教务系统读取姓名' : '请选择部门'));
 }
 
-$('memberName').addEventListener('input', updateSubmitState);
 $('dept').addEventListener('change', updateSubmitState);
 
 $('saveMember').onclick = async () => {
   if (!schedule) return status('memberStatus', '请先回到第 2 步读取课表。', 'error');
   const name = $('memberName').value.trim();
   const dept = $('dept').value;
-  if (!name) return status('memberStatus', '请填写姓名。', 'error');
+  if (!name) return status('memberStatus', '请先从教务系统读取姓名。', 'error');
   if (!dept) return status('memberStatus', '请选择所属部门。', 'error');
 
   await withBusy($('saveMember'), '提交中…', async () => {
     try {
+      const previousName = localStorage.getItem('memberName');
+      const token = previousName === name ? localStorage.getItem('memberToken') : null;
       const data = await api('/api/members', {
         method: 'POST',
         body: JSON.stringify({
-          name, dept, semester: schedule.semester, courses: schedule.courses,
-          token: localStorage.getItem('memberToken') || undefined
+          dept, semester: schedule.semester, courses: schedule.courses,
+          token: token || undefined
         })
       });
       localStorage.setItem('memberName', name);
       localStorage.setItem('memberDept', dept);
       if (data.memberToken) localStorage.setItem('memberToken', data.memberToken);
-      status('memberStatus', `提交成功，你已是第 ${data.memberCount} 位提交的成员。管理员排好班后会统一发布值班表。`, 'success');
-      refreshMembers();
+      status('memberStatus', '提交成功。管理员排好班后会统一发布值班表。', 'success');
     } catch (e) {
       const message = e.status === 403
-        ? '这个名字已经被提交过了。如果就是你本人，请换用当时提交的那台手机/浏览器，或让管理员移除旧记录。'
+        ? e.message
         : `提交失败：${e.message}`;
       status('memberStatus', message, 'error');
     }
   });
 };
-
-async function refreshMembers() {
-  $('members').innerHTML = '<span class="empty">正在读取…</span>';
-  try {
-    const data = await api('/api/members');
-    $('members').innerHTML = data.members.length
-      ? data.members.map(m => `<div class="member"><strong>${escapeHtml(m.name)}</strong>${m.dept ? `<span class="tag">${escapeHtml(m.dept)}</span>` : '<span class="tag warn">未选部门</span>'}<br><small>${m.courseCount} 门课</small></div>`).join('')
-      : '<span class="empty">还没有人提交</span>';
-  } catch (e) {
-    $('members').textContent = e.message;
-  }
-}
 
 /* ------------------------------ 启动 ------------------------------ */
 

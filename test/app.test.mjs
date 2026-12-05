@@ -12,7 +12,17 @@ const app = createApp({
   dataFile,
   logger: { warn() {}, error() {} },
   sessionTtl: 60_000,
-  adminPassword: 'test-pass-123'
+  adminPassword: 'test-pass-123',
+  upstream: async (session, targetValue) => {
+    const target = new URL(targetValue);
+    const name = session.testName || '甲';
+    if (target.pathname === '/jsxsd/framework/xsMainV.htmlx') {
+      return { status: 200, headers: { 'content-type': 'text/html' }, setCookies: [],
+        body: Buffer.from(`<li class="user"></li><li><span>${name}</span></li>`) };
+    }
+    return { status: 200, headers: { 'content-type': 'text/html' }, setCookies: [],
+      body: Buffer.from(session.testLoggedIn ? '已登录：学期理论课表' : '用户没有登录，请重新登录！') };
+  }
 });
 const { server } = app;
 const ADMIN_PASSWORD = 'test-pass-123';
@@ -35,10 +45,14 @@ test.after(() => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-async function withSession() {
+async function withSession(name = '甲') {
   const res = await fetch(`${base}/api/session`);
   const cookie = res.headers.get('set-cookie').split(';')[0];
-  return { json: await res.json(), cookie };
+  const json = await res.json();
+  const session = app.sessions.get(cookie.split('=')[1]);
+  session.testName = name;
+  session.testLoggedIn = true;
+  return { json, cookie };
 }
 
 function post(pathname, body, cookie, contentType = 'application/json') {
@@ -114,7 +128,7 @@ test('成员保存拒绝非 JSON 请求', async () => {
 });
 
 test('成员保存校验姓名与课表', async () => {
-  const { cookie } = await withSession();
+  const { cookie } = await withSession('张三');
   const badCode = await post('/api/members', JSON.stringify({
     name: '甲', courses: []
   }), cookie);
@@ -127,15 +141,15 @@ test('成员保存校验姓名与课表', async () => {
 });
 
 test('完整流程：成员提交课表，管理员生成 15 个时段的值班表', async () => {
-  const { cookie } = await withSession();
+  const { cookie } = await withSession('张三');
   const alice = {
-    name: '甲',
+    name: '张三',
     dept: '网安组',
     semester: '2026-2027-1',
     courses: [{ day: 1, weeks: [1, 2], startPeriod: 3, endPeriod: 4, name: '高等数学A', teacher: '张伟', location: '教一101' }]
   };
   const bob = {
-    name: '乙',
+    name: '李四',
     dept: '智创组',
     semester: '2026-2027-1',
     courses: [{ day: 1, weeks: [1, 2], startPeriod: 5, endPeriod: 6, name: '线性代数', teacher: '陈明', location: '教一202' }]
@@ -148,17 +162,21 @@ test('完整流程：成员提交课表，管理员生成 15 个时段的值班�
   assert.match(firstBody.memberToken, /^[A-Za-z0-9_-]{10,}$/);
   assert.equal(firstBody.adminKey, undefined, '成员端不应再拿到任何管理凭据');
 
-  const second = await post('/api/members', JSON.stringify(bob), cookie);
+  const { cookie: bobCookie } = await withSession('李四');
+  const second = await post('/api/members', JSON.stringify(bob), bobCookie);
   const secondBody = await second.json();
   assert.equal(secondBody.memberCount, 2);
   assert.equal(secondBody.adminKey, undefined);
 
-  const members = await (await fetch(`${base}/api/members`)).json();
-  assert.equal(members.members.length, 2);
-  assert.deepEqual(members.members.map(m => m.name).sort(), ['乙', '甲'].sort());
-  assert.deepEqual(members.members.map(m => m.dept).sort(), ['智创组', '网安组'].sort());
+  const publicMembers = await fetch(`${base}/api/members`);
+  assert.equal(publicMembers.status, 403);
+  assert.doesNotMatch(await publicMembers.text(), /甲|乙|网安组|智创组/);
 
   const { cookie: adminCookie } = await adminLogin();
+  const members = await (await fetch(`${base}/api/admin/info`, { headers: { Cookie: adminCookie } })).json();
+  assert.equal(members.members.length, 2);
+  assert.deepEqual(members.members.map(m => m.name).sort(), ['张三', '李四'].sort());
+  assert.deepEqual(members.members.map(m => m.dept).sort(), ['智创组', '网安组'].sort());
   const roster = await (await fetch(`${base}/api/admin/roster?week=1`, { headers: { Cookie: adminCookie } })).json();
   assert.equal(roster.roster.length, 15, '5 天 × 3 个时段');
   assert.deepEqual([...new Set(roster.roster.map(s => s.shift))], ['第二大节', '第三大节', '第四大节']);
@@ -168,14 +186,14 @@ test('完整流程：成员提交课表，管理员生成 15 个时段的值班�
   assert.equal(mondaySecond.shift, '第二大节');
   // 甲第二大节有课，只剩乙（智创组）可用，人数不足两人
   assert.equal(mondaySecond.assignees.length, 1);
-  assert.equal(mondaySecond.assignees[0].name, '乙');
+  assert.equal(mondaySecond.assignees[0].name, '李四');
   assert.equal(mondaySecond.status, 'short');
 
   const mondayThird = roster.roster[1];
   assert.equal(mondayThird.shift, '第三大节');
   // 乙第三大节有课，只剩甲（网安组）
   assert.equal(mondayThird.assignees.length, 1);
-  assert.equal(mondayThird.assignees[0].name, '甲');
+  assert.equal(mondayThird.assignees[0].name, '张三');
 
   for (const slot of roster.roster) {
     for (const person of slot.assignees) {
@@ -220,7 +238,7 @@ test('密码错误无法登录后台', async () => {
 });
 
 test('正确密码登录后可读取成员信息', async () => {
-  const { cookie } = await withSession();
+  const { cookie } = await withSession('测试同学');
   await post('/api/members', JSON.stringify({
     name: '管理员', dept: '媒体组',
     courses: [{ day: 3, weeks: [1], startPeriod: 1, endPeriod: 2 }]
@@ -229,11 +247,11 @@ test('正确密码登录后可读取成员信息', async () => {
   const info = await (await fetch(`${base}/api/admin/info`, { headers: { Cookie: adminCookie } })).json();
   assert.equal(info.ok, true);
   assert.ok(info.memberCount >= 1);
-  assert.ok(info.members.some(m => m.name === '管理员'));
+  assert.ok(info.members.some(m => m.name === '测试同学'));
 });
 
 test('没有成员令牌不能覆盖同名成员的课表', async () => {
-  const { cookie } = await withSession();
+  const { cookie } = await withSession('王小明');
   const created = await (await post('/api/members', JSON.stringify({
     name: '小王', dept: '网安组',
     courses: [{ day: 1, weeks: [1], startPeriod: 1, endPeriod: 2 }]
@@ -250,33 +268,42 @@ test('没有成员令牌不能覆盖同名成员的课表', async () => {
     courses: [{ day: 5, weeks: [1], startPeriod: 9, endPeriod: 10 }]
   }), cookie);
   assert.equal(hijack.status, 403);
+
+  const renamed = await post('/api/members', JSON.stringify({
+    name: '王小明改名', dept: '网安组', token: created.memberToken,
+    courses: [{ day: 2, weeks: [1], startPeriod: 3, endPeriod: 4 }]
+  }), cookie);
+  assert.equal(renamed.status, 200, '客户端填写的姓名应被忽略');
+  const { cookie: adminCookie } = await adminLogin();
+  const info = await (await fetch(`${base}/api/admin/info`, { headers: { Cookie: adminCookie } })).json();
+  assert.equal(info.members.some(m => m.name === '王小明改名'), false);
 });
 
 test('成员数据持久化到磁盘并可重新加载', async () => {
-  const { cookie } = await withSession();
+  const { cookie } = await withSession('赵同学');
   await post('/api/members', JSON.stringify({
     name: '丙', dept: '媒体组',
     courses: [{ day: 2, weeks: [1], startPeriod: 5, endPeriod: 6 }]
   }), cookie);
   const saved = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
-  assert.ok(saved.org.members['丙']);
-  assert.equal(saved.org.members['丙'].courses[0].startPeriod, 5);
+  assert.ok(saved.org.members['赵同学']);
+  assert.equal(saved.org.members['赵同学'].courses[0].startPeriod, 5);
   assert.equal(saved.org.adminKey, undefined, '数据里不再保存管理密钥');
 });
 
 test('未登录时生成值班表返回 401', async () => {
-  const created = await (await fetch(`${base}/api/members`)).json();
-  assert.ok(created.members.length > 0);
+  const publicMembers = await fetch(`${base}/api/members`);
+  assert.equal(publicMembers.status, 403);
   const other = await fetch(`${base}/api/admin/roster?week=1`);
   assert.equal(other.status, 401);
 });
 
 test('管理员可以移除成员，成员随后可重新提交', async () => {
-  const { cookie } = await withSession();
-  await post('/api/members', JSON.stringify({
+  const { cookie } = await withSession('小李');
+  const created = await (await post('/api/members', JSON.stringify({
     name: '小李', dept: '智创组',
     courses: [{ day: 4, weeks: [1], startPeriod: 1, endPeriod: 2 }]
-  }), cookie);
+  }), cookie)).json();
 
   const { cookie: adminCookie } = await adminLogin();
   const before = (await (await fetch(`${base}/api/admin/info`, { headers: { Cookie: adminCookie } })).json()).memberCount;
@@ -288,6 +315,12 @@ test('管理员可以移除成员，成员随后可重新提交', async () => {
   });
   assert.equal(remove.status, 200);
   assert.equal((await remove.json()).memberCount, before - 1);
+
+  const staleToken = await post('/api/members', JSON.stringify({
+    name: '小李改名', dept: '智创组', token: created.memberToken,
+    courses: [{ day: 4, weeks: [1], startPeriod: 3, endPeriod: 4 }]
+  }), cookie);
+  assert.equal(staleToken.status, 403, '旧令牌不可用来改名注册');
 
   const again = await post('/api/members', JSON.stringify({
     name: '小李', dept: '智创组',

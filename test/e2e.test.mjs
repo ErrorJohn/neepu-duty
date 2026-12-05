@@ -104,6 +104,11 @@ function fakeUpstream() {
     if (isSchool && pathname === '/jsxsd/xskb/xskb_list.do') {
       return response(target, { body: Buffer.from(state.loggedIn ? TIMETABLE_HTML : LOGGED_OUT_HTML) });
     }
+    if (isSchool && pathname === '/jsxsd/framework/xsMainV.htmlx') {
+      return response(target, { body: Buffer.from(state.loggedIn
+        ? '<html><body><li class="user"></li><li><span>张三</span></li></body></html>'
+        : LOGGED_OUT_HTML) });
+    }
     if (isSchool && pathname === '/jsxsd/framework/xsMain.jsp') {
       return response(target, { body: Buffer.from('<html><body><a href="/jsxsd/xskb/xskb_list.do">我的课表</a></body></html>') });
     }
@@ -203,18 +208,21 @@ test('第五步：完成 OAuth 回调后自动解析真实结构课表', async (
 test('第六步：成员提交课表，管理员链接生成值班表', async () => {
   const schedule = await (await fetch(`${base}/api/schedule`, { headers: { Cookie: cookie } })).json();
 
+  const profile = await (await fetch(`${base}/api/profile`, { headers: { Cookie: cookie } })).json();
+  assert.equal(profile.name, '张三');
   const save = await fetch(`${base}/api/members`, {
     method: 'POST',
     headers: { Cookie: cookie, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      name: '张三', dept: '网安组', semester: schedule.semester, courses: schedule.courses
+      name: '伪造姓名', dept: '网安组', semester: schedule.semester, courses: schedule.courses
     })
   });
   assert.equal(save.status, 200);
   const saved = await save.json();
   assert.equal(saved.memberCount, 1);
   assert.equal(saved.adminKey, undefined);
-
+  const unauthenticatedList = await fetch(`${base}/api/members`);
+  assert.equal(unauthenticatedList.status, 403);
   // 公开接口不可用
   const publicRoster = await fetch(`${base}/api/roster?week=1`);
   assert.equal(publicRoster.status, 403);
@@ -229,6 +237,9 @@ test('第六步：成员提交课表，管理员链接生成值班表', async ()
   });
   assert.equal(login.status, 200);
   const adminCookie = login.headers.get('set-cookie').split(';')[0];
+  const info = await (await fetch(`${base}/api/admin/info`, { headers: { Cookie: adminCookie } })).json();
+  assert.ok(info.members.some(member => member.name === '张三'));
+  assert.ok(info.members.every(member => member.name !== '伪造姓名'));
 
   const roster = await (await fetch(`${base}/api/admin/roster?week=1`, { headers: { Cookie: adminCookie } })).json();
   assert.equal(roster.roster.length, 15);
