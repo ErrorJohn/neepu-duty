@@ -68,16 +68,12 @@ curl -s http://127.0.0.1:8787/api/health
 
 ## 5. 网络与防火墙
 
-- **EasyTier**：在 OMV 上装 Linux 版 EasyTier，加入同一个虚拟网络；然后手机用 OMV 的虚拟网 IP 访问，例如 `http://10.126.126.2:8787/`。
-- **局域网**：直接用 OMV 的 LAN IP。
 - **防火墙**：如果开了 nftables/ufw，放行端口：
 
 ```bash
 sudo ufw allow 8787/tcp          # 用 ufw 的话
 # 或 nftables 自行加 rule
 ```
-
-OMV 面板里的防火墙（如果启用）也要放行对应端口。
 
 
 ## 7. 迁移现有数据
