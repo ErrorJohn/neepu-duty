@@ -441,6 +441,19 @@ test('手动调整：清空后恢复自动结果', () => {
   assert.equal(cleared.roster[0].assignees.length, 2);
 });
 
+test('自定义有事：固定每周与指定周均不排班，其他周恢复可用', () => {
+  const members = [{ name: '甲', dept: '网安组', courses: [], unavailable: {
+    weekly: ['1-5'], weeks: { '3': ['1-3'] }
+  } }];
+  const week3 = generateRoster(members, 3);
+  assert.equal(week3.roster[0].available.length, 0, '第 3 周第二大节有事');
+  assert.equal(week3.roster[1].available.length, 0, '每周第三大节有事');
+  assert.equal(week3.roster[2].available.length, 1, '第四大节仍可排');
+  const week4 = generateRoster(members, 4);
+  assert.equal(week4.roster[0].available.length, 1, '第 4 周第二大节恢复空闲');
+  assert.equal(week4.roster[1].available.length, 0, '固定每周有事仍生效');
+});
+
 test('排班：周次切换后成员恢复可用', () => {
   const members = [{ name: '甲', dept: '网安组', courses: [{ day: 1, weeks: [1], startPeriod: 3, endPeriod: 4 }] }];
   const week1 = generateRoster(members, 1);

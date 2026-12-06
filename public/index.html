@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>课表值班排班</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/availability.css">
 </head>
 <body>
   <header><div><span class="eyebrow">NEPU DUTY</span><h1>课表值班排班</h1></div><span id="sessionBadge" class="badge">未登录</span></header>
@@ -40,7 +41,12 @@
         <div class="actions"><input id="semester" placeholder="学期（留空为当前学期）"><button id="loadSchedule">读取课表</button></div>
       </div>
       <div id="scheduleStatus" class="status" role="status" aria-live="polite">点击右上角「读取课表」开始。</div>
-      <div class="table-wrap"><table><thead><tr><th>星期</th><th>课程</th><th>周次</th><th>节次</th><th>地点</th></tr></thead><tbody id="courseRows"><tr><td colspan="5" class="empty">点击「读取课表」后显示课程</td></tr></tbody></table></div>
+      <div class="week-tools"><label for="viewWeek">查看教学周<select id="viewWeek" aria-label="查看教学周"></select></label><span id="weekSummary" class="muted">读取课表后查看每周空闲时间</span></div>
+      <div id="availabilitySaveStatus" class="muted" role="status" aria-live="polite">标记只在点击“提交我的课表”后保存。</div>
+      <p class="muted">红色是该周有课，绿色是空闲；点击绿色格标记“有事”，再次点击恢复空闲。有课的格子保持红色，不会安排值班。</p>
+      <div class="availability-wrap"><table class="availability-grid" aria-label="按教学周查看值班空闲时段"><thead><tr><th scope="col">节次 / 星期</th><th scope="col">周一</th><th scope="col">周二</th><th scope="col">周三</th><th scope="col">周四</th><th scope="col">周五</th></tr></thead><tbody id="availabilityGrid"><tr><td colspan="6" class="empty">读取课表后显示时段</td></tr></tbody></table></div>
+      <div class="availability-legend"><span><i class="swatch class-busy"></i>有课</span><span><i class="swatch free"></i>空闲</span><span><i class="swatch personal-busy"></i>有事</span></div>
+      <p class="muted">固定每周有事：点击格子中的“设为每周有事”。单周的“有事”只影响所选教学周；有课时段会自动排除。</p>
       <div class="footer-actions"><button class="secondary" data-prev="1">← 返回登录</button><button data-next="3">课表正确，下一步 →</button></div>
     </section>
 

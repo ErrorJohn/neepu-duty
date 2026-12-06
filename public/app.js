@@ -2,6 +2,9 @@ const $ = id => document.getElementById(id);
 const LOGIN_SRC = $('schoolFrame').dataset.loginSrc;
 
 let schedule = null;
+let unavailable = { weekly: [], weeks: {} };
+let availabilityRevision = 0;
+const DUTY_PERIODS = [{ label: '第 3–4 节', start: 3, end: 4 }, { label: '第 5–6 节', start: 5, end: 6 }, { label: '第 7–8 节', start: 7, end: 8 }];
 $('dept').value = localStorage.getItem('memberDept') || '';
 // 姓名只由当前教务会话读取；本地缓存不得决定提交身份。
 $('memberName').readOnly = true;
@@ -320,20 +323,92 @@ $('loadSchedule').onclick = loadSchedule;
 
 function applySchedule(data) {
   schedule = data;
+  unavailable = { weekly: [], weeks: {} };
+  availabilityRevision++;
+  $('availabilitySaveStatus').textContent = '标记只在点击“提交我的课表”后保存。';
   renderCourses();
+  restoreAvailability();
   $('sessionBadge').textContent = '已登录';
   status('scheduleStatus', `已读取 ${schedule.semester || '当前学期'} 的 ${schedule.courses.length} 门课程，核对无误后点「课表正确，下一步」。`, 'success');
   updateSubmitState();
   refreshSession();
 }
 
-function renderCourses() {
-  const rows = schedule?.courses || [];
-  $('courseRows').innerHTML = rows.length
-    ? rows.map(c => `<tr><td>${escapeHtml(c.dayName)}</td><td>${escapeHtml(c.name)}${c.group ? `<br><small>${escapeHtml(c.group)}</small>` : ''}</td><td>${escapeHtml(c.weeksText)}</td><td>${c.startPeriod}-${c.endPeriod}</td><td>${escapeHtml(c.location)}</td></tr>`).join('')
-    : '<tr><td colspan="5" class="empty">没有课程</td></tr>';
-  if (schedule?.semester && !$('semester').value) $('semester').value = schedule.semester;
+function slotKey(day, start) { return `${day}-${start}`; }
+function isClassBusy(course, day, week, period) {
+  if (course.day !== day || !course.weeks?.includes(week)) return false;
+  if (!course.startPeriod || !course.endPeriod) return true;
+  return course.startPeriod <= period.end && course.endPeriod >= period.start;
 }
+function sortedKeys(keys) { return [...new Set(keys)].sort((a, b) => Number(a.split('-')[0]) - Number(b.split('-')[0]) || Number(a.split('-')[1]) - Number(b.split('-')[1])); }
+function toggleKey(keys, key) { return keys.includes(key) ? keys.filter(item => item !== key) : sortedKeys([...keys, key]); }
+function renderCourses() {
+  const weeks = schedule.courses.flatMap(course => course.weeks || []);
+  const maxWeek = Math.max(20, ...weeks);
+  const picker = $('viewWeek');
+  const lastWeek = Number(picker.value) || 1;
+  picker.innerHTML = Array.from({ length: Math.min(maxWeek, 60) }, (_, index) => `<option value="${index + 1}">第 ${index + 1} 周</option>`).join('');
+  picker.value = String(Math.min(lastWeek, maxWeek));
+  if (schedule.semester && !$('semester').value) $('semester').value = schedule.semester;
+  renderAvailability();
+}
+async function restoreAvailability() {
+  const revision = availabilityRevision;
+  const currentSchedule = schedule;
+  const token = localStorage.getItem('memberToken');
+  if (!token) return;
+  try {
+    const saved = await api('/api/members/mine', { headers: { 'X-Member-Token': token } });
+    if (schedule !== currentSchedule || revision !== availabilityRevision || saved.semester !== schedule.semester) return;
+    unavailable = saved.unavailable || { weekly: [], weeks: {} };
+    $('availabilitySaveStatus').textContent = '已恢复你上次提交的有事标记。';
+    renderAvailability();
+  } catch { /* 未提交或教务会话失效时保持当前课表的空闲草稿 */ }
+}
+function renderAvailability() {
+  if (!schedule) return;
+  const week = Number($('viewWeek').value) || 1;
+  const weekKeys = unavailable.weeks[String(week)] || [];
+  let classes = 0;
+  let personal = 0;
+  $('availabilityGrid').innerHTML = DUTY_PERIODS.map(period => `<tr><th scope="row">${period.label}</th>${[1, 2, 3, 4, 5].map(day => {
+    const key = slotKey(day, period.start);
+    const courses = schedule.courses.filter(course => isClassBusy(course, day, week, period));
+    const weekly = unavailable.weekly.includes(key);
+    const once = weekKeys.includes(key);
+    const state = courses.length ? 'class' : (weekly || once ? 'personal' : 'free');
+    if (state === 'class') classes++;
+    if (state === 'personal') personal++;
+    const label = state === 'class' ? '有课' : state === 'personal' ? '有事' : '空闲';
+    const subtitle = state === 'class' ? courses.map(course => course.name).join('、') : weekly ? '每周' : once ? `仅第 ${week} 周` : '';
+    return `<td><div class="availability-cell is-${state}" data-day="${day}" data-start="${period.start}"><strong>${label}</strong>${subtitle ? `<small title="${escapeHtml(subtitle)}">${escapeHtml(subtitle)}</small>` : ''}${state !== 'class' ? `<button type="button" class="repeat-toggle" data-repeat="${key}" aria-label="${weekly ? '取消' : '设为'}每周有事">${weekly ? '取消每周' : '设为每周有事'}</button>` : ''}</div></td>`;
+  }).join('')}</tr>`).join('');
+  $('weekSummary').textContent = `第 ${week} 周：有课 ${classes} 格 · 有事 ${personal} 格 · 空闲 ${15 - classes - personal} 格`;
+}
+$('viewWeek').addEventListener('change', renderAvailability);
+$('availabilityGrid').addEventListener('click', event => {
+  if (!schedule) return;
+  const cell = event.target.closest('.availability-cell');
+  if (!cell || cell.classList.contains('is-class')) return;
+  const week = String($('viewWeek').value || 1);
+  const key = slotKey(Number(cell.dataset.day), Number(cell.dataset.start));
+  if (event.target.closest('[data-repeat]')) {
+    unavailable.weekly = toggleKey(unavailable.weekly, key);
+    if (unavailable.weekly.includes(key)) {
+      unavailable.weeks[week] = (unavailable.weeks[week] || []).filter(item => item !== key);
+      if (!unavailable.weeks[week].length) delete unavailable.weeks[week];
+    }
+  } else if (unavailable.weekly.includes(key)) {
+    unavailable.weekly = toggleKey(unavailable.weekly, key);
+  } else {
+    const changed = toggleKey(unavailable.weeks[week] || [], key);
+    if (changed.length) unavailable.weeks[week] = changed;
+    else delete unavailable.weeks[week];
+  }
+  availabilityRevision++;
+  $('availabilitySaveStatus').textContent = '有未提交的修改；请进入第 3 步并点击“提交我的课表”。';
+  renderAvailability();
+});
 
 /* ------------------------------ 成员 ------------------------------ */
 
@@ -362,12 +437,14 @@ $('saveMember').onclick = async () => {
         method: 'POST',
         body: JSON.stringify({
           dept, semester: schedule.semester, courses: schedule.courses,
+          unavailable,
           token: token || undefined
         })
       });
       localStorage.setItem('memberName', name);
       localStorage.setItem('memberDept', dept);
       if (data.memberToken) localStorage.setItem('memberToken', data.memberToken);
+      $('availabilitySaveStatus').textContent = '本次有事标记已保存，可返回第 2 步查看。';
       status('memberStatus', '提交成功。管理员排好班后会统一发布值班表。', 'success');
     } catch (e) {
       const message = e.status === 403

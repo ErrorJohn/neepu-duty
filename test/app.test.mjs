@@ -279,6 +279,36 @@ test('没有成员令牌不能覆盖同名成员的课表', async () => {
   assert.equal(info.members.some(m => m.name === '王小明改名'), false);
 });
 
+test('单周与固定有事设置持久化并影响后台排班', async () => {
+  const { cookie } = await withSession('有事同学');
+  const saved = await post('/api/members', JSON.stringify({
+    dept: '网安组', courses: [], unavailable: { weekly: ['1-5'], weeks: { '3': ['1-3'] } }
+  }), cookie);
+  assert.equal(saved.status, 200);
+  const { memberToken } = await saved.json();
+  const mine = await fetch(`${base}/api/members/mine`, { headers: { Cookie: cookie, 'X-Member-Token': memberToken } });
+  assert.equal(mine.status, 200);
+  assert.deepEqual((await mine.json()).unavailable, { weekly: ['1-5'], weeks: { '3': ['1-3'] } });
+  const other = await fetch(`${base}/api/members/mine`, { headers: { Cookie: cookie, 'X-Member-Token': 'wrong-token' } });
+  assert.equal(other.status, 403);
+  const { cookie: differentUser } = await withSession('另一同学');
+  const mismatched = await fetch(`${base}/api/members/mine`, { headers: { Cookie: differentUser, 'X-Member-Token': memberToken } });
+  assert.equal(mismatched.status, 403);
+  const persisted = JSON.parse(fs.readFileSync(dataFile, 'utf8')).org.members['有事同学'];
+  assert.deepEqual(persisted.unavailable, { weekly: ['1-5'], weeks: { '3': ['1-3'] } });
+  const { cookie: adminCookie } = await adminLogin();
+  const week3 = await (await fetch(`${base}/api/admin/roster?week=3`, { headers: { Cookie: adminCookie } })).json();
+  assert.equal(week3.roster[0].available.some(person => person.name === '有事同学'), false);
+  assert.equal(week3.roster[1].available.some(person => person.name === '有事同学'), false);
+  const week4 = await (await fetch(`${base}/api/admin/roster?week=4`, { headers: { Cookie: adminCookie } })).json();
+  assert.equal(week4.roster[0].available.some(person => person.name === '有事同学'), true);
+  assert.equal(week4.roster[1].available.some(person => person.name === '有事同学'), false);
+  const bad = await post('/api/members', JSON.stringify({
+    dept: '网安组', courses: [], unavailable: { weekly: ['9-99'], weeks: {} }
+  }), cookie);
+  assert.equal(bad.status, 400);
+});
+
 test('成员数据持久化到磁盘并可重新加载', async () => {
   const { cookie } = await withSession('赵同学');
   await post('/api/members', JSON.stringify({
