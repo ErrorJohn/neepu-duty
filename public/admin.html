@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>值班表管理</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/admin-member.css">
 </head>
 <body>
   <header><div><span class="eyebrow">NEPU DUTY · ADMIN</span><h1>值班表管理</h1><p>选择教学周生成排班，需要时手动调整，然后导出。</p></div><span id="groupBadge" class="badge">未登录</span></header>
@@ -50,6 +51,19 @@
     </section>
   </main>
 
+  <dialog id="memberDialog" class="dialog member-dialog" aria-labelledby="memberDialogTitle">
+    <div class="member-dialog-head"><h2 id="memberDialogTitle">成员课表</h2><button type="button" id="closeMemberDialog" class="secondary">关闭</button></div>
+    <p class="muted">红色为有课，黄色为有事，绿色为空闲。点击格子可为选中教学周标记或取消“有事”；也可设置每周固定有事。修改后点保存，再生成值班表。</p>
+    <label class="member-week-label">查看教学周<select id="memberWeek" aria-label="查看成员课表教学周"></select></label>
+    <div class="member-grid-wrap"><table class="member-grid" aria-label="成员每周课表与空闲状态"><thead><tr><th>时段 / 星期</th><th>周一</th><th>周二</th><th>周三</th><th>周四</th><th>周五</th></tr></thead><tbody id="memberGrid"></tbody></table></div>
+    <h3>课程明细</h3>
+    <p class="muted">如需调整课程，修改对应课程的星期、节次和教学周；也可以删除或新增课程。请假只需在上方点击相应时段。</p>
+    <div id="memberCourses" class="member-courses"></div>
+    <button type="button" id="addMemberCourse" class="secondary">新增课程</button>
+    <div id="memberEditStatus" class="status" role="status" aria-live="polite"></div>
+    <div class="dialog-actions"><button type="button" id="cancelMemberEdit" class="secondary">取消</button><span class="spacer"></span><button type="button" id="saveMemberEdit">保存成员课表</button></div>
+  </dialog>
+
   <dialog id="editDialog" class="dialog">
     <h2 id="editTitle">调整值班</h2>
     <p class="muted">勾选这个时段值班的人（最多 3 人）。标「有课」的仍然可以选，但请确认能到岗。</p>
@@ -64,5 +78,6 @@
   </dialog>
 
   <script src="/admin.js"></script>
+  <script src="/admin-member.js"></script>
 </body>
 </html>

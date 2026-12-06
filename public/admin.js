@@ -81,8 +81,11 @@ $('logout').onclick = async () => {
 
 function renderMembers(members) {
   $('members').innerHTML = members.length
-    ? members.map(m => `<div class="member"><strong>${escapeHtml(m.name)}</strong>${m.dept ? `<span class="tag">${escapeHtml(m.dept)}</span>` : '<span class="tag warn">未分组</span>'}<br><small>${escapeHtml(m.semester || '当前学期')} · ${m.courseCount} 门课</small><br><button class="mini danger" data-remove="${escapeHtml(m.name)}">移除</button></div>`).join('')
+    ? members.map(m => `<div class="member"><strong>${escapeHtml(m.name)}</strong>${m.dept ? `<span class="tag">${escapeHtml(m.dept)}</span>` : '<span class="tag warn">未分组</span>'}<br><small>${escapeHtml(m.semester || '当前学期')} · ${m.courseCount} 门课</small><br><button class="mini" data-member="${escapeHtml(m.name)}">查看 / 修改</button> <button class="mini danger" data-remove="${escapeHtml(m.name)}">移除</button></div>`).join('')
     : '<span class="empty">还没有成员</span>';
+  document.querySelectorAll('[data-member]').forEach(btn => {
+    btn.onclick = () => openMemberEditor(btn.dataset.member);
+  });
   document.querySelectorAll('[data-remove]').forEach(btn => {
     btn.onclick = async () => {
       const name = btn.dataset.remove;

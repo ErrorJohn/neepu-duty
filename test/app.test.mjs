@@ -281,6 +281,69 @@ test('正确密码登录后可读取成员信息', async () => {
   assert.ok(info.members.some(m => m.name === '测试同学'));
 });
 
+test('管理员可查看并修改成员课程和有事时段，排班随之更新', async () => {
+  const { cookie } = await withSession('代改同学');
+  const initial = await post('/api/members', JSON.stringify({
+    dept: '网安组', semester: '2026-2027-1',
+    courses: [{ name: '线性代数', day: 1, weeks: [1], startPeriod: 3, endPeriod: 4 }],
+    unavailable: { weekly: [], weeks: {} }
+  }), cookie);
+  assert.equal(initial.status, 200);
+  const endpoint = `${base}/api/admin/member?name=${encodeURIComponent('代改同学')}`;
+  const anonymous = await fetch(endpoint);
+  assert.equal(anonymous.status, 401);
+  const unauthenticatedUpdate = await fetch(`${base}/api/admin/member`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: '代改同学', courses: [], unavailable: { weekly: [], weeks: {} } })
+  });
+  assert.equal(unauthenticatedUpdate.status, 401);
+  const { cookie: adminCookie } = await adminLogin();
+  const detail = await (await fetch(endpoint, { headers: { Cookie: adminCookie } })).json();
+  assert.equal(detail.member.courses[0].name, '线性代数');
+  assert.equal(detail.member.unavailable.weekly.length, 0);
+  assert.equal(detail.member.token, undefined, '管理员查看课表也不返回成员令牌');
+  const auth = { Cookie: adminCookie, 'Content-Type': 'application/json' };
+  const update = payload => fetch(`${base}/api/admin/member`, {
+    method: 'PUT', headers: auth,
+    body: JSON.stringify({ name: '代改同学', updatedAt: detail.member.updatedAt, ...payload })
+  });
+  const invalid = await update({ courses: [], unavailable: { weekly: ['7-3'], weeks: {} } });
+  assert.equal(invalid.status, 400);
+  const invalidPeriod = await update({
+    courses: [{ name: '无效节次', day: 1, weeks: [1], startPeriod: 8, endPeriod: 3 }],
+    unavailable: { weekly: [], weeks: {} }
+  });
+  assert.equal(invalidPeriod.status, 400);
+  const changed = await update({ courses: [], unavailable: { weekly: ['1-3'], weeks: { '2': ['1-5'] } } });
+  assert.equal(changed.status, 200);
+  const saved = JSON.parse(fs.readFileSync(dataFile, 'utf8')).org.members['代改同学'];
+  assert.equal(saved.courses.length, 0);
+  assert.equal(saved.unavailable.weeks['2'][0], '1-5');
+  assert.ok(saved.token, '原成员令牌保留');
+  const week1 = await (await fetch(`${base}/api/admin/roster?week=1`, { headers: { Cookie: adminCookie } })).json();
+  assert.equal(week1.roster[0].available.some(person => person.name === '代改同学'), false);
+  assert.equal(week1.roster[1].available.some(person => person.name === '代改同学'), true);
+  const week2 = await (await fetch(`${base}/api/admin/roster?week=2`, { headers: { Cookie: adminCookie } })).json();
+  assert.equal(week2.roster[1].available.some(person => person.name === '代改同学'), false);
+  const stale = await update({ courses: [], unavailable: { weekly: [], weeks: {} } });
+  assert.equal(stale.status, 409);
+  const latest = await (await fetch(endpoint, { headers: { Cookie: adminCookie } })).json();
+  const restoredCourse = await fetch(`${base}/api/admin/member`, {
+    method: 'PUT', headers: auth,
+    body: JSON.stringify({
+      name: '代改同学', updatedAt: latest.member.updatedAt,
+      courses: [{ name: '新课程', day: 2, weeks: [2], startPeriod: 5, endPeriod: 6 }],
+      unavailable: { weekly: [], weeks: {} }
+    })
+  });
+  assert.equal(restoredCourse.status, 200);
+  const week2WithCourse = await (await fetch(`${base}/api/admin/roster?week=2`, { headers: { Cookie: adminCookie } })).json();
+  assert.equal(week2WithCourse.roster.find(slot => slot.day === 2 && slot.shift === '第三大节').available.some(person => person.name === '代改同学'), false);
+  const onDisk = JSON.parse(fs.readFileSync(dataFile, 'utf8')).org.members['代改同学'];
+  assert.equal(onDisk.semester, '2026-2027-1');
+  assert.equal(onDisk.courses[0].name, '新课程');
+});
+
 test('没有成员令牌不能覆盖同名成员的课表', async () => {
   const { cookie } = await withSession('王小明');
   const created = await (await post('/api/members', JSON.stringify({
