@@ -44,7 +44,7 @@
       <div class="week-tools"><label for="viewWeek">查看教学周<select id="viewWeek" aria-label="查看教学周"></select></label><span id="weekSummary" class="muted">读取课表后查看每周空闲时间</span></div>
       <div id="availabilitySaveStatus" class="muted" role="status" aria-live="polite">标记只在点击“提交我的课表”后保存。</div>
       <p class="muted">红色是该周有课，绿色是空闲；点击绿色格标记“有事”，再次点击恢复空闲。有课的格子保持红色，不会安排值班。</p>
-      <div class="availability-wrap"><table class="availability-grid" aria-label="按教学周查看值班空闲时段"><thead><tr><th scope="col">节次 / 星期</th><th scope="col">周一</th><th scope="col">周二</th><th scope="col">周三</th><th scope="col">周四</th><th scope="col">周五</th></tr></thead><tbody id="availabilityGrid"><tr><td colspan="6" class="empty">读取课表后显示时段</td></tr></tbody></table></div>
+      <div class="availability-wrap"><table class="availability-grid" aria-label="按教学周查看值班空闲时段"><thead><tr><th scope="col">节次 / 日期</th><th scope="col">周一<small id="date1"></small></th><th scope="col">周二<small id="date2"></small></th><th scope="col">周三<small id="date3"></small></th><th scope="col">周四<small id="date4"></small></th><th scope="col">周五<small id="date5"></small></th></tr></thead><tbody id="availabilityGrid"><tr><td colspan="6" class="empty">读取课表后显示时段</td></tr></tbody></table></div>
       <div class="availability-legend"><span><i class="swatch class-busy"></i>有课</span><span><i class="swatch free"></i>空闲</span><span><i class="swatch personal-busy"></i>有事</span></div>
       <p class="muted">固定每周有事：点击格子中的“设为每周有事”。单周的“有事”只影响所选教学周；有课时段会自动排除。</p>
       <div class="footer-actions"><button class="secondary" data-prev="1">← 返回登录</button><button data-next="3">课表正确，下一步 →</button></div>

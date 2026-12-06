@@ -342,12 +342,29 @@ function isClassBusy(course, day, week, period) {
 }
 function sortedKeys(keys) { return [...new Set(keys)].sort((a, b) => Number(a.split('-')[0]) - Number(b.split('-')[0]) || Number(a.split('-')[1]) - Number(b.split('-')[1])); }
 function toggleKey(keys, key) { return keys.includes(key) ? keys.filter(item => item !== key) : sortedKeys([...keys, key]); }
+// 2026-2027-1 第一周从 2026-09-07（周一）起算；日期用 UTC 计算，避免用户所在时区偏移。
+function weekMonday(week) {
+  if (schedule?.semester !== '2026-2027-1') return null;
+  return new Date(Date.UTC(2026, 8, 7 + (week - 1) * 7));
+}
+function dayDate(monday, day) {
+  const date = new Date(monday.getTime() + (day - 1) * 86400000);
+  return `${date.getUTCMonth() + 1}月${date.getUTCDate()}日`;
+}
+function weekDateLabel(week) {
+  const monday = weekMonday(week);
+  if (!monday) return '';
+  return `${dayDate(monday, 1)}—${dayDate(monday, 7)}`;
+}
 function renderCourses() {
   const weeks = schedule.courses.flatMap(course => course.weeks || []);
   const maxWeek = Math.max(20, ...weeks);
   const picker = $('viewWeek');
   const lastWeek = Number(picker.value) || 1;
-  picker.innerHTML = Array.from({ length: Math.min(maxWeek, 60) }, (_, index) => `<option value="${index + 1}">第 ${index + 1} 周</option>`).join('');
+  picker.innerHTML = Array.from({ length: Math.min(maxWeek, 60) }, (_, index) => {
+    const week = index + 1;
+    return `<option value="${week}">第 ${week} 周${weekDateLabel(week) ? ` · ${weekDateLabel(week)}` : ''}</option>`;
+  }).join('');
   picker.value = String(Math.min(lastWeek, maxWeek));
   if (schedule.semester && !$('semester').value) $('semester').value = schedule.semester;
   renderAvailability();
@@ -368,6 +385,8 @@ async function restoreAvailability() {
 function renderAvailability() {
   if (!schedule) return;
   const week = Number($('viewWeek').value) || 1;
+  const monday = weekMonday(week);
+  for (let day = 1; day <= 5; day++) $('date' + day).textContent = monday ? dayDate(monday, day) : '';
   const weekKeys = unavailable.weeks[String(week)] || [];
   let classes = 0;
   let personal = 0;
@@ -383,7 +402,7 @@ function renderAvailability() {
     const subtitle = state === 'class' ? courses.map(course => course.name).join('、') : weekly ? '每周' : once ? `仅第 ${week} 周` : '';
     return `<td><div class="availability-cell is-${state}" data-day="${day}" data-start="${period.start}"><strong>${label}</strong>${subtitle ? `<small title="${escapeHtml(subtitle)}">${escapeHtml(subtitle)}</small>` : ''}${state !== 'class' ? `<button type="button" class="repeat-toggle" data-repeat="${key}" aria-label="${weekly ? '取消' : '设为'}每周有事">${weekly ? '取消每周' : '设为每周有事'}</button>` : ''}</div></td>`;
   }).join('')}</tr>`).join('');
-  $('weekSummary').textContent = `第 ${week} 周：有课 ${classes} 格 · 有事 ${personal} 格 · 空闲 ${15 - classes - personal} 格`;
+  $('weekSummary').textContent = `第 ${week} 周${weekDateLabel(week) ? `（${weekDateLabel(week)}）` : ''}：有课 ${classes} 格 · 有事 ${personal} 格 · 空闲 ${15 - classes - personal} 格`;
 }
 $('viewWeek').addEventListener('change', renderAvailability);
 $('availabilityGrid').addEventListener('click', event => {
