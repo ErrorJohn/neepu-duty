@@ -41,7 +41,6 @@
         <div class="actions"><input id="semester" placeholder="学期（留空为当前学期）"><button id="loadSchedule">读取课表</button></div>
       </div>
       <div id="scheduleStatus" class="status" role="status" aria-live="polite">点击右上角「读取课表」开始。</div>
-      <div class="week-tools"><label for="viewWeek">查看教学周<select id="viewWeek" aria-label="查看教学周"></select></label><span id="weekSummary" class="muted">读取课表后查看每周空闲时间</span></div>
       <div class="quick-mark" aria-label="按日期和节次快速标记有事">
         <strong>按日期快速标记有事</strong>
         <label for="quickDate">选择日期<input id="quickDate" type="date" aria-label="选择有事日期"></label>
@@ -52,12 +51,12 @@
         <button id="quickAddBusy" type="button">标记有事</button>
         <button id="quickClearBusy" type="button" class="secondary">恢复空闲</button>
       </div>
-      <div id="quickMarkStatus" class="muted" role="status" aria-live="polite">直接从日历选日期，再选节次；教学周和星期会自动对应。</div>
-      <div id="availabilitySaveStatus" class="muted" role="status" aria-live="polite">标记只在点击“提交我的课表”后保存。</div>
-      <p class="muted">红色是该周有课，绿色是空闲；点击绿色格标记“有事”，再次点击恢复空闲。有课的格子保持红色，不会安排值班。</p>
+      <div id="quickMarkStatus" class="muted" role="status" aria-live="polite">选日期和节次后点“标记有事”，下方课表会自动跳到对应周。</div>
+      <p class="muted availability-tip">点击绿色空格可标记有事，再点一次恢复；也可在上方选日期和节次直接标记。</p>
+      <div class="week-tools"><label for="viewWeek">当前预览：教学周<select id="viewWeek" aria-label="查看教学周"></select></label><span id="weekSummary" class="muted">读取课表后查看每周空闲时间</span></div>
       <div class="availability-wrap"><table class="availability-grid" aria-label="按教学周查看值班空闲时段"><thead><tr><th scope="col">节次 / 日期</th><th scope="col">周一<small id="date1"></small></th><th scope="col">周二<small id="date2"></small></th><th scope="col">周三<small id="date3"></small></th><th scope="col">周四<small id="date4"></small></th><th scope="col">周五<small id="date5"></small></th></tr></thead><tbody id="availabilityGrid"><tr><td colspan="6" class="empty">读取课表后显示时段</td></tr></tbody></table></div>
       <div class="availability-legend"><span><i class="swatch class-busy"></i>有课</span><span><i class="swatch free"></i>空闲</span><span><i class="swatch personal-busy"></i>有事</span></div>
-      <p class="muted">固定每周有事：点击格子中的“设为每周有事”。单周的“有事”只影响所选教学周；有课时段会自动排除。</p>
+      <div id="availabilitySaveStatus" class="muted" role="status" aria-live="polite">标记会在第 3 步提交后保存。</div>
       <div class="footer-actions"><button class="secondary" data-prev="1">← 返回登录</button><button data-next="3">课表正确，下一步 →</button></div>
     </section>
 

@@ -325,7 +325,7 @@ function applySchedule(data) {
   schedule = data;
   unavailable = { weekly: [], weeks: {} };
   availabilityRevision++;
-  $('availabilitySaveStatus').textContent = '标记只在点击“提交我的课表”后保存。';
+  $('availabilitySaveStatus').textContent = '标记会在第 3 步提交后保存。';
   renderCourses();
   restoreAvailability();
   $('sessionBadge').textContent = '已登录';
@@ -470,7 +470,7 @@ $('quickDate').addEventListener('change', () => {
   $('quickDay').value = String(selected.day);
   syncQuickDate();
   renderAvailability();
-  $('quickMarkStatus').textContent = `${$('quickDate').value} 对应第 ${selected.week} 周周${'一二三四五'[selected.day - 1]}，请选择节次标记。`;
+  $('quickMarkStatus').textContent = `${$('quickDate').value} 是第 ${selected.week} 周周${'一二三四五'[selected.day - 1]}，选好节次后点“标记有事”。`;
 });
 function markSelectedSlot(busy) {
   if (!schedule) return;
@@ -500,9 +500,10 @@ function markSelectedSlot(busy) {
   if (next.length) unavailable.weeks[week] = next;
   else delete unavailable.weeks[week];
   availabilityRevision++;
-  $('availabilitySaveStatus').textContent = '有未提交的修改；请进入第 3 步并点击“提交我的课表”。';
-  $('quickMarkStatus').textContent = `${slotLabel}已${busy ? '标记有事' : '恢复空闲'}，下方格子已更新。`;
+  $('availabilitySaveStatus').textContent = '标记已更新，请在第 3 步提交保存。';
+  $('quickMarkStatus').textContent = `${slotLabel}已${busy ? '标记有事' : '恢复空闲'}，下方已跳到第 ${week} 周。`;
   renderAvailability();
+  $('viewWeek').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 $('quickAddBusy').addEventListener('click', () => markSelectedSlot(true));
 $('quickClearBusy').addEventListener('click', () => markSelectedSlot(false));
@@ -526,7 +527,7 @@ $('availabilityGrid').addEventListener('click', event => {
     else delete unavailable.weeks[week];
   }
   availabilityRevision++;
-  $('availabilitySaveStatus').textContent = '有未提交的修改；请进入第 3 步并点击“提交我的课表”。';
+  $('availabilitySaveStatus').textContent = '标记已更新，请在第 3 步提交保存。';
   renderAvailability();
 });
 
