@@ -356,6 +356,26 @@ function weekDateLabel(week) {
   if (!monday) return '';
   return `${dayDate(monday, 1)}—${dayDate(monday, 7)}`;
 }
+function dateInputValue(monday, day) {
+  return new Date(monday.getTime() + (day - 1) * 86400000).toISOString().slice(0, 10);
+}
+// 仅支持已知开学日期的学期；日期解析采用 UTC，避免跨时区时选错周。
+function teachingDayFromDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !weekMonday(1)) return null;
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null;
+  const firstDay = weekMonday(1).getTime();
+  const offset = Math.round((date.getTime() - firstDay) / 86400000);
+  const week = Math.floor(offset / 7) + 1;
+  const day = offset % 7 + 1;
+  if (offset < 0 || week > $('quickWeek').options.length || day < 1 || day > 5) return null;
+  return { week, day };
+}
+function syncQuickDate() {
+  const monday = weekMonday(Number($('quickWeek').value) || 1);
+  $('quickDate').value = monday ? dateInputValue(monday, Number($('quickDay').value) || 1) : '';
+  $('quickDateHint').textContent = monday ? `第 ${$('quickWeek').value} 周 · 周${'一二三四五'[Number($('quickDay').value) - 1]}` : '本学期尚未设置开学日期，请使用周次与星期';
+}
 function renderCourses() {
   const weeks = schedule.courses.flatMap(course => course.weeks || []);
   const maxWeek = Math.max(20, ...weeks);
@@ -369,6 +389,11 @@ function renderCourses() {
   $('quickWeek').innerHTML = picker.innerHTML;
   $('quickWeek').value = picker.value;
   $('quickPeriod').value = '3';
+  const firstMonday = weekMonday(1);
+  $('quickDate').disabled = !firstMonday;
+  $('quickDate').min = firstMonday ? dateInputValue(firstMonday, 1) : '';
+  const lastMonday = weekMonday(picker.options.length);
+  $('quickDate').max = lastMonday ? dateInputValue(lastMonday, 5) : '';
   updateQuickDays();
   if (schedule.semester && !$('semester').value) $('semester').value = schedule.semester;
   renderAvailability();
@@ -393,6 +418,7 @@ function updateQuickDays() {
   const selected = picker.value || '1';
   picker.innerHTML = [1, 2, 3, 4, 5].map(day => `<option value="${day}">周${'一二三四五'[day - 1]}${monday ? ` · ${dayDate(monday, day)}` : ''}</option>`).join('');
   picker.value = selected;
+  syncQuickDate();
 }
 function updateQuickControls() {
   const enabled = Boolean(schedule);
@@ -431,8 +457,29 @@ $('quickWeek').addEventListener('change', () => {
   updateQuickDays();
   renderAvailability();
 });
+$('quickDay').addEventListener('change', syncQuickDate);
+$('quickDate').addEventListener('change', () => {
+  const selected = teachingDayFromDate($('quickDate').value);
+  if (!selected) {
+    $('quickMarkStatus').textContent = '请选择本学期周一至周五的日期；周末暂不安排值班。';
+    return;
+  }
+  $('quickWeek').value = String(selected.week);
+  $('viewWeek').value = String(selected.week);
+  updateQuickDays();
+  $('quickDay').value = String(selected.day);
+  syncQuickDate();
+  renderAvailability();
+  $('quickMarkStatus').textContent = `${$('quickDate').value} 对应第 ${selected.week} 周周${'一二三四五'[selected.day - 1]}，请选择节次标记。`;
+});
 function markSelectedSlot(busy) {
   if (!schedule) return;
+  const selectedDate = $('quickDate').value;
+  const mapped = teachingDayFromDate(selectedDate);
+  if (!$('quickDate').disabled && (!mapped || mapped.week !== Number($('quickWeek').value) || mapped.day !== Number($('quickDay').value))) {
+    $('quickMarkStatus').textContent = '请从日历选择本学期周一至周五的日期。';
+    return;
+  }
   const week = String($('quickWeek').value);
   const day = Number($('quickDay').value);
   const start = Number($('quickPeriod').value);
