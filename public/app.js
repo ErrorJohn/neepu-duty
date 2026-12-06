@@ -366,6 +366,10 @@ function renderCourses() {
     return `<option value="${week}">第 ${week} 周${weekDateLabel(week) ? ` · ${weekDateLabel(week)}` : ''}</option>`;
   }).join('');
   picker.value = String(Math.min(lastWeek, maxWeek));
+  $('quickWeek').innerHTML = picker.innerHTML;
+  $('quickWeek').value = picker.value;
+  $('quickPeriod').value = '3';
+  updateQuickDays();
   if (schedule.semester && !$('semester').value) $('semester').value = schedule.semester;
   renderAvailability();
 }
@@ -382,7 +386,20 @@ async function restoreAvailability() {
     renderAvailability();
   } catch { /* 未提交或教务会话失效时保持当前课表的空闲草稿 */ }
 }
+function updateQuickDays() {
+  const week = Number($('quickWeek').value) || 1;
+  const monday = weekMonday(week);
+  const picker = $('quickDay');
+  const selected = picker.value || '1';
+  picker.innerHTML = [1, 2, 3, 4, 5].map(day => `<option value="${day}">周${'一二三四五'[day - 1]}${monday ? ` · ${dayDate(monday, day)}` : ''}</option>`).join('');
+  picker.value = selected;
+}
+function updateQuickControls() {
+  const enabled = Boolean(schedule);
+  for (const id of ['quickWeek', 'quickDay', 'quickPeriod', 'quickAddBusy', 'quickClearBusy']) $(id).disabled = !enabled;
+}
 function renderAvailability() {
+  updateQuickControls();
   if (!schedule) return;
   const week = Number($('viewWeek').value) || 1;
   const monday = weekMonday(week);
@@ -404,7 +421,44 @@ function renderAvailability() {
   }).join('')}</tr>`).join('');
   $('weekSummary').textContent = `第 ${week} 周${weekDateLabel(week) ? `（${weekDateLabel(week)}）` : ''}：有课 ${classes} 格 · 有事 ${personal} 格 · 空闲 ${15 - classes - personal} 格`;
 }
-$('viewWeek').addEventListener('change', renderAvailability);
+$('viewWeek').addEventListener('change', () => {
+  $('quickWeek').value = $('viewWeek').value;
+  updateQuickDays();
+  renderAvailability();
+});
+$('quickWeek').addEventListener('change', () => {
+  $('viewWeek').value = $('quickWeek').value;
+  updateQuickDays();
+  renderAvailability();
+});
+function markSelectedSlot(busy) {
+  if (!schedule) return;
+  const week = String($('quickWeek').value);
+  const day = Number($('quickDay').value);
+  const start = Number($('quickPeriod').value);
+  const period = DUTY_PERIODS.find(item => item.start === start);
+  if (!week || !day || !period) return;
+  $('viewWeek').value = week;
+  const monday = weekMonday(Number(week));
+  const slotLabel = `第 ${week} 周${monday ? ` ${dayDate(monday, day)}` : ''}第 ${start}–${period.end} 节`;
+  if (schedule.courses.some(course => isClassBusy(course, day, Number(week), period))) {
+    $('quickMarkStatus').textContent = `${slotLabel}已有课程，保持“有课”，无需再标记。`;
+    renderAvailability();
+    return;
+  }
+  const key = slotKey(day, start);
+  if (!busy && unavailable.weekly.includes(key)) unavailable.weekly = unavailable.weekly.filter(item => item !== key);
+  const keys = unavailable.weeks[week] || [];
+  const next = busy ? sortedKeys([...keys, key]) : keys.filter(item => item !== key);
+  if (next.length) unavailable.weeks[week] = next;
+  else delete unavailable.weeks[week];
+  availabilityRevision++;
+  $('availabilitySaveStatus').textContent = '有未提交的修改；请进入第 3 步并点击“提交我的课表”。';
+  $('quickMarkStatus').textContent = `${slotLabel}已${busy ? '标记有事' : '恢复空闲'}，下方格子已更新。`;
+  renderAvailability();
+}
+$('quickAddBusy').addEventListener('click', () => markSelectedSlot(true));
+$('quickClearBusy').addEventListener('click', () => markSelectedSlot(false));
 $('availabilityGrid').addEventListener('click', event => {
   if (!schedule) return;
   const cell = event.target.closest('.availability-cell');
@@ -478,6 +532,7 @@ $('saveMember').onclick = async () => {
 
 refreshSession();
 updateSubmitState();
+updateQuickControls();
 
 // 登录状态只看内嵌窗口自己有没有进到教务系统。
 // 浏览器里的学校 Cookie 存在 /school 路径下，/api/* 请求带不过去，

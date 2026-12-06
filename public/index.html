@@ -42,6 +42,15 @@
       </div>
       <div id="scheduleStatus" class="status" role="status" aria-live="polite">点击右上角「读取课表」开始。</div>
       <div class="week-tools"><label for="viewWeek">查看教学周<select id="viewWeek" aria-label="查看教学周"></select></label><span id="weekSummary" class="muted">读取课表后查看每周空闲时间</span></div>
+      <div class="quick-mark" aria-label="按日期和节次快速标记有事">
+        <strong>快速标记有事</strong>
+        <label for="quickWeek">教学周<select id="quickWeek" aria-label="快速标记教学周"></select></label>
+        <label for="quickDay">星期 / 日期<select id="quickDay" aria-label="快速标记星期和日期"></select></label>
+        <label for="quickPeriod">节次<select id="quickPeriod" aria-label="快速标记节次"><option value="3">第 3–4 节</option><option value="5">第 5–6 节</option><option value="7">第 7–8 节</option></select></label>
+        <button id="quickAddBusy" type="button">标记有事</button>
+        <button id="quickClearBusy" type="button" class="secondary">恢复空闲</button>
+      </div>
+      <div id="quickMarkStatus" class="muted" role="status" aria-live="polite">选好日期和节次后，可直接更新对应格子。</div>
       <div id="availabilitySaveStatus" class="muted" role="status" aria-live="polite">标记只在点击“提交我的课表”后保存。</div>
       <p class="muted">红色是该周有课，绿色是空闲；点击绿色格标记“有事”，再次点击恢复空闲。有课的格子保持红色，不会安排值班。</p>
       <div class="availability-wrap"><table class="availability-grid" aria-label="按教学周查看值班空闲时段"><thead><tr><th scope="col">节次 / 日期</th><th scope="col">周一<small id="date1"></small></th><th scope="col">周二<small id="date2"></small></th><th scope="col">周三<small id="date3"></small></th><th scope="col">周四<small id="date4"></small></th><th scope="col">周五<small id="date5"></small></th></tr></thead><tbody id="availabilityGrid"><tr><td colspan="6" class="empty">读取课表后显示时段</td></tr></tbody></table></div>
