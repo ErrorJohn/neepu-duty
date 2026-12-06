@@ -33,9 +33,12 @@ function showStep(rawStep) {
     if (active) el.setAttribute('aria-current', 'step');
     else el.removeAttribute('aria-current');
   });
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  // 直接跳到顶部：上一页可能停在课表位置，平滑滚动会让人落在半页，
+  // 结果看不到当前页底部的提交按钮。
+  window.scrollTo({ top: 0, behavior: 'auto' });
   // 手机端内嵌窗口按桌面版宽度渲染再缩放，保证学校给的是桌面版页面。
   if (IS_MOBILE) layoutMobileFrame();
+  if (n === 2 && schedule) showScheduleGuide({ scroll: true });
   if (n === 3) {
     detectName();
     updateSubmitState();
@@ -332,7 +335,43 @@ function applySchedule(data) {
   status('scheduleStatus', `已读取 ${schedule.semester || '当前学期'} 的 ${schedule.courses.length} 门课程，核对无误后点「课表正确，下一步」。`, 'success');
   updateSubmitState();
   refreshSession();
+  showScheduleGuide({ scroll: true });
 }
+
+// 手机端容易只看状态提示就直接点下一步：读取后直接把页面移到课表，并给一段高亮提示。
+function isNarrowScreen() {
+  return window.matchMedia('(max-width: 760px)').matches;
+}
+
+function scrollToScheduleGrid() {
+  const anchor = document.querySelector('.week-tools') || document.querySelector('.availability-wrap');
+  if (!anchor) return;
+  anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const wrap = document.querySelector('.availability-wrap');
+  if (!wrap) return;
+  wrap.classList.remove('flash');
+  void wrap.offsetWidth;
+  wrap.classList.add('flash');
+  setTimeout(() => wrap.classList.remove('flash'), 1900);
+}
+
+function showScheduleGuide({ scroll = false } = {}) {
+  const guide = $('scheduleGuide');
+  if (!guide) return;
+  guide.hidden = false;
+  const hint = $('scheduleGuideHint');
+  const narrow = isNarrowScreen();
+  if (hint) {
+    hint.textContent = narrow
+      ? '逐天确认上面的「有课 / 空闲」，没问题再点下一步。'
+      : '逐天确认上面的「有课 / 空闲」，没问题再点「课表正确，下一步」。';
+  }
+  if (scroll) setTimeout(scrollToScheduleGrid, 280);
+}
+
+$('jumpToGridFooter').onclick = () => scrollToScheduleGrid();
+// 桌面端默认展开「快速标记」，手机端默认收起，把课表往上顶。
+if (isNarrowScreen()) $('quickMarkPanel').open = false;
 
 function slotKey(day, start) { return `${day}-${start}`; }
 function isClassBusy(course, day, week, period) {
@@ -534,10 +573,11 @@ $('availabilityGrid').addEventListener('click', event => {
 /* ------------------------------ 成员 ------------------------------ */
 
 // 姓名必须已从教务系统读取，且课表和部门齐全后才可提交。
+// 按钮保持可点：未选部门时点一下直接提示，比灰掉更不容易让人以为“没有提交按钮”。
 function updateSubmitState() {
   const ready = Boolean(schedule) && Boolean($('memberName').value.trim()) && Boolean($('dept').value);
   const btn = $('saveMember');
-  btn.disabled = !ready;
+  btn.classList.toggle('is-ready', ready);
   btn.title = ready ? '' : (!schedule ? '请先读取课表' : (!$('memberName').value.trim() ? '请先从教务系统读取姓名' : '请选择部门'));
 }
 
@@ -547,8 +587,15 @@ $('saveMember').onclick = async () => {
   if (!schedule) return status('memberStatus', '请先回到第 2 步读取课表。', 'error');
   const name = $('memberName').value.trim();
   const dept = $('dept').value;
-  if (!name) return status('memberStatus', '请先从教务系统读取姓名。', 'error');
-  if (!dept) return status('memberStatus', '请选择所属部门。', 'error');
+  if (!name) {
+    status('memberStatus', '请先从教务系统读取姓名（回到第 2 步读取课表会自动带出）。', 'error');
+    return $('memberName').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  if (!dept) {
+    status('memberStatus', '请先选择所属部门，再点「提交我的课表」。', 'error');
+    $('dept').focus();
+    return $('dept').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
 
   await withBusy($('saveMember'), '提交中…', async () => {
     try {
@@ -567,6 +614,7 @@ $('saveMember').onclick = async () => {
       if (data.memberToken) localStorage.setItem('memberToken', data.memberToken);
       $('availabilitySaveStatus').textContent = '本次有事标记已保存，可返回第 2 步查看。';
       status('memberStatus', '提交成功。管理员排好班后会统一发布值班表。', 'success');
+      $('memberStatus').scrollIntoView({ behavior: 'smooth', block: 'center' });
     } catch (e) {
       const message = e.status === 403
         ? e.message

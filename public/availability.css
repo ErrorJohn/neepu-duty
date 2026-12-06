@@ -1,2 +1,30 @@
 /* 第二步：按教学周展示 15 个值班时段 */
 .week-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:6px 0 8px;padding:8px 10px;background:#f4f8fb;border:1px solid #dce8ee;border-radius:10px}.availability-tip{margin:10px 0 6px!important}.week-tools label{display:flex;align-items:center;gap:9px;font-weight:700;color:#344054}.week-tools select{border:1px solid #c8d2df;border-radius:8px;background:#fff;padding:9px;min-width:112px;font:inherit}.week-tools .muted{margin:0}.availability-wrap{overflow-x:auto;border:1px solid #e2e8f0;border-radius:12px;background:#fbfcfe;padding:8px}.availability-grid{border-collapse:separate;border-spacing:5px;table-layout:fixed;min-width:620px;width:100%}.availability-grid th,.availability-grid td{border:0;background:transparent;padding:0;text-align:center;vertical-align:middle}.availability-grid thead th{font-size:13px;color:#475467;padding:8px 3px}.availability-grid thead th:first-child{width:110px}.availability-grid thead th small{display:block;color:#667085;font-size:11px;font-weight:500;margin-top:3px}.availability-grid tbody th{font-size:12px;line-height:1.4;color:#475467;text-align:center;padding:6px 2px}.availability-grid tbody th small{font-weight:400;color:#667085}.availability-cell{border:1px solid #a5d5ba;border-radius:10px;background:#e8f6ef;color:#176748;min-height:78px;padding:7px 3px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px}.availability-cell.is-class{background:#fdeceb;border-color:#efb3aa;color:#9b2f21}.availability-cell.is-personal{background:#fff4db;border-color:#e8cb85;color:#805513}.availability-cell.is-free{cursor:pointer}.availability-cell.is-free:hover{background:#d8f1e3}.availability-cell.is-personal:hover{background:#ffe8b8}.availability-cell strong{font-size:14px}.availability-cell small{font-size:11px;line-height:1.3;max-width:115px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.availability-cell .repeat-toggle{border:1px solid currentColor;background:transparent;color:inherit;font-size:11px;font-weight:600;border-radius:6px;padding:2px 4px;margin-top:3px;line-height:1.2}.availability-cell .repeat-toggle:hover{background:#ffffff9a}.availability-legend{display:flex;flex-wrap:wrap;gap:16px;margin:12px 0;color:#475467;font-size:13px}.availability-legend span{display:inline-flex;align-items:center;gap:6px}.availability-legend .swatch{width:14px;height:14px;display:inline-block;border:1px solid;border-radius:4px}.availability-legend .class-busy{background:#fdeceb;border-color:#efb3aa}.availability-legend .free{background:#e8f6ef;border-color:#a5d5ba}.availability-legend .personal-busy{background:#fff4db;border-color:#e8cb85}.quick-mark{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:14px;margin:14px 0 6px;background:#f4f8fb;border:1px solid #dce8ee;border-radius:12px}.quick-mark strong{width:100%;color:#294154}.quick-mark label{display:grid;gap:5px;color:#475467;font-size:13px;font-weight:700}.quick-mark select,.quick-mark input[type=date]{min-width:120px;border:1px solid #c8d2df;background:#fff;border-radius:8px;padding:9px 10px;font:inherit}.quick-mark input[type=date]{min-height:42px}.quick-date-hint{align-self:end;color:#475467;font-size:13px;padding:8px 4px;min-height:40px}.quick-mark button{min-height:40px}.quick-mark button:disabled{opacity:.55;cursor:not-allowed}@media(max-width:760px){.quick-mark label{flex:1 1 135px}.quick-mark select,.quick-mark input[type=date]{width:100%;min-width:0}.quick-date-hint{flex:1 1 100%;padding:0;min-height:0}.quick-mark button{flex:1 1 120px}.availability-wrap{padding:4px}.availability-grid{min-width:540px;border-spacing:3px}.availability-grid thead th:first-child{width:86px}.availability-cell{min-height:70px}.availability-cell strong{font-size:12px}.availability-cell small{font-size:10px}}
+
+/* 第 2 步：引导用户向下核对课表（手机端尤其容易漏看） */
+.schedule-guide{display:flex;align-items:center;gap:12px;margin:10px 0 4px;padding:12px 14px;border:1px solid #a9d5ee;background:#eef8ff;border-radius:12px;box-shadow:0 4px 14px #0e749014}
+.schedule-guide-icon{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#0e7490;color:#fff;font-weight:800;flex:0 0 auto}
+.schedule-guide-text{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}
+.schedule-guide-text strong{color:#0b4f63;font-size:15px}
+.schedule-guide-text span{color:#37627a;font-size:13px;line-height:1.5}
+
+.availability-wrap.flash{animation:availabilityFlash 1.8s ease-out 1}
+@keyframes availabilityFlash{0%{box-shadow:0 0 0 3px #0e7490;background:#e6f6fb}70%{box-shadow:0 0 0 3px #0e749033}100%{box-shadow:none;background:#fbfcfe}}
+
+.quick-mark-panel{margin:10px 0 4px;border:1px solid #dce8ee;border-radius:12px;background:#f9fbfd;padding:4px 12px}
+.quick-mark-panel>summary{cursor:pointer;padding:10px 2px;font-weight:700;color:#0e7490;list-style:none}
+.quick-mark-panel>summary::-webkit-details-marker{display:none}
+.quick-mark-panel>summary::before{content:'▸';display:inline-block;margin-right:6px;transition:transform .15s}
+.quick-mark-panel[open]>summary::before{transform:rotate(90deg)}
+.quick-mark-panel .quick-mark{margin-top:4px}
+.quick-mark-panel #quickMarkStatus{padding:0 2px 10px}
+@media(max-width:760px){.schedule-guide{padding:10px 12px;gap:9px}.schedule-guide-text strong{font-size:14px}.schedule-guide-text span{font-size:12px}.schedule-guide button{padding:9px 12px;font-size:13px}}
+@media print{.schedule-guide{display:none!important}}
+.availability-scroll-hint{display:none;margin:8px 2px 0;font-size:12px;line-height:1.6;color:#667085;text-align:center}/* 手机端：周选择器铺满、引导文字与按钮分行、表格滑动提示 */
+@media(max-width:760px){
+  .week-tools{flex-direction:column;align-items:stretch;gap:8px}
+  .week-tools label{flex-direction:column;align-items:flex-start;gap:4px;width:100%}
+  .week-tools select{width:100%;min-width:0}
+  .week-tools #weekSummary{font-size:12px;line-height:1.5}
+  .availability-scroll-hint{display:block}
+}

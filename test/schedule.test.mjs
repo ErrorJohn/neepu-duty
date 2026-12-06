@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   extractSchedule, extractSemester, expandWeeks, parseCellCourses,
-  generateRoster, isBusy, stripHtml, sectionPeriods, formatWeeks, DEPARTMENTS
+  generateRoster, isBusy, stripHtml, sectionPeriods, formatWeeks, DEPARTMENTS, MAX_PER_WEEK
 } from '../lib/schedule.mjs';
 
 function timetablePage(body) {
@@ -260,17 +260,17 @@ test('排班：只排第二至四大节，共 15 个时段', () => {
   assert.equal(result.summary.slots, 15);
 });
 
-test('排班：每个时段优先三部门各一人', () => {
-  // 每个时段要 3 人、每天 3 个时段 → 每天需要 9 个不同的人（同一天不能重复）
+test('排班：人比班多时每人只排一次，多出来的人进不同组的班', () => {
   const members = [];
-  for (let i = 0; i < 9; i++) members.push({ name: `成员${i + 1}`, dept: DEPARTMENTS[i % 3], courses: [] });
+  for (let i = 0; i < 24; i++) members.push({ name: `成员${i + 1}`, dept: DEPARTMENTS[i % 3], courses: [] });
   const result = generateRoster(members, 1);
+  assert.equal(result.summary.totalDuties, 24, '24 人各排一次，就是最少的 24 人次');
+  assert.ok(Object.values(result.counts).every(count => count === 1), '每个人这一周只排一次');
+  assert.equal(result.roster.filter(slot => slot.assignees.length === 0).length, 0, '15 个时段都有人');
+  assert.equal(result.roster.filter(slot => slot.assignees.length === 2).length, 9, '多出的 9 人两人一班');
   for (const slot of result.roster) {
-    assert.equal(slot.assignees.length, 3, '九人齐全时应满编');
-    assert.equal(new Set(slot.assignees.map(a => a.dept)).size, 3, '应覆盖三个部门');
-    assert.equal(slot.status, 'full');
+    assert.equal(new Set(slot.assignees.map(a => a.dept)).size, slot.assignees.length, '同一个班不重复部门');
   }
-  assert.equal(result.summary.fullSlots, 15);
 });
 
 test('排班：某部门全员有课时用其他部门补到 3 人', () => {
@@ -283,12 +283,12 @@ test('排班：某部门全员有课时用其他部门补到 3 人', () => {
   ];
   const result = generateRoster(members, 1);
   const mondaySecond = result.roster[0];
-  assert.equal(mondaySecond.assignees.length, 3, '人数优先补满 3 人');
+  assert.equal(mondaySecond.assignees.length, 1, '先覆盖其他可排班时段');
   assert.ok(mondaySecond.missingDepts.includes('智创组'));
   assert.equal(mondaySecond.status, 'partial');
 });
 
-test('排班：可用人数不足 2 人时标记不足', () => {
+test('排班：优先让更多时段有人，剩余额度再补人数', () => {
   const busyAll = [{ day: 1, weeks: [1], startPeriod: 3, endPeriod: 8 }];
   const members = [
     { name: '甲', dept: '网安组', courses: [] },
@@ -296,17 +296,55 @@ test('排班：可用人数不足 2 人时标记不足', () => {
     { name: '丙', dept: '媒体组', courses: busyAll }
   ];
   const result = generateRoster(members, 1);
-  const mondaySecond = result.roster[0];
-  assert.equal(mondaySecond.assignees.length, 1);
-  assert.equal(mondaySecond.status, 'short');
-  // 周一只有甲可用：第一个时段排他，当天后续时段因“一天一班”空着
+  // 周一只有甲可用，且同一天只能排一次：周一最多覆盖 1 个时段。
   const mondaySlots = result.roster.filter(s => s.day === 1);
-  assert.deepEqual(mondaySlots.map(s => s.assignees.length), [1, 0, 0]);
-  // 周二到周五三人都有空：每天第一个时段满编，后两个时段空着
-  const tuesdaySlots = result.roster.filter(s => s.day === 2);
-  assert.deepEqual(tuesdaySlots.map(s => s.assignees.length), [3, 0, 0]);
-  assert.equal(result.summary.totalDuties, 13);
-  assert.equal(result.summary.belowMinimum, 11);
+  assert.equal(mondaySlots.reduce((sum, s) => sum + s.assignees.length, 0), 1);
+  // 3 人 × 每周 2 次 = 6 人次，先一人一班铺开，所以共覆盖 6 个时段。
+  const covered = result.roster.filter(s => s.assignees.length > 0).length;
+  assert.equal(covered, 6);
+  assert.equal(result.summary.totalDuties, 6);
+  assert.equal(result.summary.belowMinimum, 9);
+  assert.ok(Object.values(result.counts).every(count => count <= MAX_PER_WEEK));
+});
+
+test('排班：先保证每个时段有人，再考虑每班三组人', () => {
+  const members = [];
+  for (let i = 0; i < 6; i++) members.push({ name: `成员${i + 1}`, dept: DEPARTMENTS[i % 3], courses: [] });
+  const result = generateRoster(members, 1);
+  // 6 人 × 2 次 = 12 人次：应铺满 12 个时段（每班 1 人），而不是把 4 个时段凑成 3 人。
+  assert.equal(result.summary.totalDuties, 12);
+  assert.equal(result.roster.filter(s => s.assignees.length > 0).length, 12);
+  assert.ok(result.roster.every(s => s.assignees.length <= 1), '额度不足时不应先凑人数');
+});
+
+test('排班：人比班少时优先让每个班有人，再动第二次机会', () => {
+  const members = [];
+  for (let i = 0; i < 12; i++) members.push({ name: `成员${i + 1}`, dept: DEPARTMENTS[i % 3], courses: [] });
+  const result = generateRoster(members, 1);
+  assert.ok(Object.values(result.counts).every(count => count <= MAX_PER_WEEK), '每人每周最多两次');
+  const perDay = new Map();
+  for (const slot of result.roster) {
+    for (const person of slot.assignees) {
+      const key = `${slot.day}|${person.name}`;
+      perDay.set(key, (perDay.get(key) || 0) + 1);
+    }
+  }
+  assert.equal([...perDay.values()].filter(v => v > 1).length, 0, '同一天不能排两班');
+  // 12 人 × 1 次只能铺 12 个班，为让 15 个班都有人，多出 3 人次。
+  assert.equal(result.roster.filter(s => s.assignees.length === 0).length, 0, '15 个时段都有人');
+  assert.equal(result.summary.totalDuties, 15, '最少人次 = 班次数 15');
+  assert.equal(Object.values(result.counts).filter(count => count === 2).length, 3, '只有 3 个人需要排第二次');
+});
+
+test('排班：人手多于班次时每人只排一次', () => {
+  const members = [];
+  for (let i = 0; i < 18; i++) members.push({ name: `成员${i + 1}`, dept: DEPARTMENTS[i % 3], courses: [] });
+  const result = generateRoster(members, 1);
+  assert.equal(result.rules.maxPerWeek, MAX_PER_WEEK);
+  assert.equal(result.summary.totalDuties, 18, '18 人各一次就是最少人次');
+  assert.ok(Object.values(result.counts).every(count => count === 1));
+  assert.equal(result.summary.coveredSlots, 15);
+  assert.equal(result.summary.unscheduled, 0);
 });
 
 test('排班：人手充足时同一天不重复排同一人', () => {
@@ -323,19 +361,20 @@ test('排班：人手充足时同一天不重复排同一人', () => {
   assert.equal([...seen.values()].filter(v => v > 1).length, 0, '同一天同一人不应被排两次');
 });
 
-test('排班：32 人三部门的规模下总人次与均衡性', () => {
+test('排班：24 人时每人一次、各班尽量不同组', () => {
   const members = [];
-  for (let i = 0; i < 32; i++) {
+  for (let i = 0; i < 24; i++) {
     members.push({ name: `成员${i + 1}`, dept: DEPARTMENTS[i % 3], courses: [] });
   }
   const result = generateRoster(members, 1);
   assert.equal(result.roster.length, 15);
-  assert.ok(result.roster.every(slot => slot.assignees.length === 3), '32 人都空闲时应满编 3 人');
-  assert.equal(result.summary.totalDuties, 45);
+  assert.equal(result.summary.totalDuties, 24);
   const counts = Object.values(result.counts);
-  assert.ok(Math.max(...counts) - Math.min(...counts) <= 1, `分配应均衡，实际 ${Math.min(...counts)}-${Math.max(...counts)}`);
+  assert.equal(Math.max(...counts), 1, '每人只排一次');
+  assert.equal(result.summary.unscheduled, 0, '每个人都被安排到');
   for (const slot of result.roster) {
-    assert.equal(new Set(slot.assignees.map(a => a.dept)).size, 3, '满编时三部门都要有');
+    assert.ok(slot.assignees.length <= 3, '单班最多 3 人');
+    assert.equal(new Set(slot.assignees.map(a => a.dept)).size, slot.assignees.length, '同一个班不重复部门');
   }
 });
 
@@ -366,17 +405,19 @@ test('手动调整：指定成员覆盖自动结果并标记 manual', () => {
   ];
   const auto = generateRoster(members, 1);
   const slot = auto.roster[0];
-  assert.deepEqual(slot.assignees.map(a => a.name).sort(), ['丙', '乙', '甲'].sort());
+  // 人少时每班只排一个人：3 个人一共 6 人次，先铺 3 个班再补第二次。
+  assert.equal(slot.assignees.length, 1);
   assert.equal(slot.manual, false);
 
   const manual = generateRoster(members, 1, { overrides: { '1-第二大节': ['丙'] } });
   const edited = manual.roster[0];
   assert.deepEqual(edited.assignees.map(a => a.name), ['丙']);
   assert.equal(edited.manual, true);
-  assert.equal(edited.status, 'short', '只留 1 人时状态应为不足');
+  assert.equal(edited.status, 'partial', '只留 1 人时已满足最低覆盖要求');
   assert.equal(manual.summary.manualSlots, 1);
   const totalDuties = manual.roster.reduce((sum, s) => sum + s.assignees.length, 0);
   assert.equal(Object.values(manual.counts).reduce((a, b) => a + b, 0), totalDuties, '次数统计应与最终安排一致');
+  assert.ok(Object.values(manual.counts).every(count => count <= MAX_PER_WEEK), '手动调整也应遵守每周上限');
 });
 
 test('手动调整：忽略不在名单里的名字', () => {
@@ -385,19 +426,29 @@ test('手动调整：忽略不在名单里的名字', () => {
   assert.deepEqual(result.roster[0].assignees, []);
 });
 
-test('两人小组也能正常排班（同一天不重复，结果显示 2 人/不足）', () => {
+test('手动调整：整体重排时也保持每人每周上限', () => {
+  const members = Array.from({ length: 3 }, (_, i) => ({
+    name: `成员${i + 1}`, dept: DEPARTMENTS[i], courses: []
+  }));
+  const overrides = Object.fromEntries(
+    Array.from({ length: 15 }, (_, i) => [`${Math.floor(i / 3) + 1}-${['第二大节', '第三大节', '第四大节'][i % 3]}`, ['成员1', '成员2', '成员3']])
+  );
+  const result = generateRoster(members, 1, { overrides });
+  assert.ok(Object.values(result.counts).every(count => count <= MAX_PER_WEEK));
+  assert.equal(result.summary.totalDuties, 6);
+});
+
+test('两人小组优先覆盖更多班次（同一天不重复）', () => {
   const members = [
     { name: '甲', dept: '网安组', courses: [] },
     { name: '乙', dept: '媒体组', courses: [] }
   ];
   const result = generateRoster(members, 1);
-  // 每天只有 2 人可用：第一个时段排 2 人，当天后续时段没人可排
-  const monday = result.roster.filter(s => s.day === 1);
-  assert.equal(monday[0].assignees.length, 2);
-  assert.equal(monday[0].status, 'partial');
-  assert.equal(monday[1].assignees.length, 0);
-  assert.equal(monday[2].assignees.length, 0);
-  assert.equal(result.summary.totalDuties, 10, '2 人 × 5 天，每人每天一次');
+  // 两人且每天最多一班、每周最多两班：共 4 人次，铺到 4 个不同时段。
+  assert.equal(result.summary.totalDuties, 4, '两人且每人每周最多两次，共排 4 人次');
+  assert.equal(result.roster.filter(s => s.assignees.length === 0).length, 11);
+  assert.equal(result.roster.filter(s => s.assignees.length === 1).length, 4);
+  assert.equal(result.roster.filter(s => s.assignees.length === 2).length, 0);
   for (const slot of result.roster) {
     assert.ok(slot.assignees.every(a => ['甲', '乙'].includes(a.name)));
   }
@@ -424,9 +475,9 @@ test('硬规则：同一天绝不排第二班', () => {
     }
   }
   assert.equal([...seen.values()].filter(v => v > 1).length, 0, '同一天同一人最多一次');
-  // 4 个人 < 每天需要的 9 人次 → 每天只能排 4 人，后面的时段空着
+  // 每天 3 个时段、同一天不重复：4 个人最多填满周一 3 个时段。
   const mondayTotal = result.roster.filter(s => s.day === 1).reduce((sum, s) => sum + s.assignees.length, 0);
-  assert.equal(mondayTotal, 4);
+  assert.equal(mondayTotal, 3);
 });
 
 test('手动调整：清空后恢复自动结果', () => {
@@ -438,7 +489,8 @@ test('手动调整：清空后恢复自动结果', () => {
   assert.deepEqual(manual.roster[0].assignees.map(a => a.name), ['乙']);
   const cleared = generateRoster(members, 2, { overrides: {} });
   assert.equal(cleared.roster[0].manual, false);
-  assert.equal(cleared.roster[0].assignees.length, 2);
+  // 覆盖优先：两人共 4 人次，铺到 4 个不同时段，第一格只排 1 人。
+  assert.equal(cleared.roster[0].assignees.length, 1);
 });
 
 test('自定义有事：固定每周与指定周均不排班，其他周恢复可用', () => {

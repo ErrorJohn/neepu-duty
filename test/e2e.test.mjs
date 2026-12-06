@@ -250,7 +250,7 @@ test('第六步：成员提交课表，管理员链接生成值班表', async ()
   assert.equal(mondaySecond.assignees.length, 1, '周一第二大节没课，应排上他');
   assert.equal(mondaySecond.assignees[0].name, '张三');
   assert.equal(mondaySecond.assignees[0].dept, '网安组');
-  assert.equal(mondaySecond.status, 'short', '只有一人可用时标记不足两人');
+  assert.equal(mondaySecond.status, 'partial', '只排到 1 人时先保证有人，标为 partial');
 
   const tuesdaySecond = roster.roster.find(r => r.day === 2 && r.shift === '第二大节');
   assert.equal(tuesdaySecond.assignees.length, 0, '周二第二大节有课，不能排');

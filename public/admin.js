@@ -109,7 +109,8 @@ $('generate').onclick = async () => {
     renderRoster();
     const s = roster.summary;
     const tips = [];
-    if (s.belowMinimum) tips.push(`${s.belowMinimum} 个时段不足 2 人`);
+    if (s.belowMinimum) tips.push(`${s.belowMinimum} 个时段没人，课表冲突无法覆盖`);
+    if (s.unscheduled) tips.push(`${s.unscheduled} 人这周没排到`);
     if (s.unassigned) tips.push(`${s.unassigned} 人还没选部门`);
     status(`第 ${roster.week} 周已生成：${s.slots} 个时段、共 ${s.totalDuties} 人次${tips.length ? '；' + tips.join('；') : ''}。`, tips.length ? 'warn' : 'success');
   } catch (e) {
@@ -129,7 +130,7 @@ function renderRoster() {
       ? '<span class="tag ok">满编</span>'
       : slot.status === 'partial'
         ? `<span class="tag warn">${slot.assignees.length} 人${slot.missingDepts?.length ? `·缺${slot.missingDepts.map(d => d.replace('组', '')).join('/')}` : ''}</span>`
-        : '<span class="tag danger">不足 2 人</span>';
+        : '<span class="tag danger">无人</span>';
     const manual = slot.manual ? '<span class="tag manual">手动</span>' : '';
     const index = roster.roster.indexOf(slot);
     return `<tr class="${slot.status === 'short' ? 'row-short' : ''}">
@@ -147,10 +148,11 @@ function renderRoster() {
   const s = roster.summary;
   $('summary').innerHTML = [
     `<span class="count">时段 ${s.slots}</span>`,
-    `<span class="count">满编（3 人·三部门）${s.fullSlots}</span>`,
-    `<span class="count">仅 2 人 ${s.partialSlots}</span>`,
-    `<span class="count ${s.belowMinimum ? 'bad' : ''}">不足 2 人 ${s.belowMinimum}</span>`,
+    `<span class="count">有人 ${s.coveredSlots}</span>`,
+    `<span class="count">三组齐全 ${s.fullSlots}</span>`,
+    `<span class="count ${s.belowMinimum ? 'bad' : ''}">无人 ${s.belowMinimum}</span>`,
     `<span class="count">总人次 ${s.totalDuties}</span>`,
+    `<span class="count ${s.unscheduled ? 'bad' : ''}">已排 ${s.scheduledMembers}/${s.scheduledCount} 人</span>`,
     s.manualSlots ? `<span class="count">手动调整 ${s.manualSlots} 个时段</span>` : '',
     s.unassigned ? `<span class="count bad">未选部门 ${s.unassigned} 人（未参与排班）</span>` : ''
   ].join('');
@@ -287,6 +289,12 @@ function download(filename, content, type) {
   a.href = url; a.download = filename; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+$('exportXlsx').onclick = () => {
+  if (!roster) return status('请先生成值班表。', 'error');
+  status('正在生成 Excel…');
+  window.location.href = `/api/admin/roster.xlsx?week=${encodeURIComponent(roster.week)}`;
+};
 
 $('exportCsv').onclick = () => {
   if (!roster) return status('请先生成值班表。', 'error');

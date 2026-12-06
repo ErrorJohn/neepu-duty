@@ -83,6 +83,21 @@ test('静态资源可访问且带正确类型', async () => {
   assert.match(js.headers.get('content-type'), /javascript/);
 });
 
+test('成员页有课表引导与定位按钮（手机端防漏看）', async () => {
+  const html = await (await fetch(`${base}/`)).text();
+  assert.match(html, /id="scheduleGuide"/);
+  assert.match(html, /id="jumpToGridFooter"/);
+  assert.match(html, /id="quickMarkPanel"/);
+  assert.match(html, /availability-scroll-hint/);
+  assert.doesNotMatch(html, /id="jumpToGrid"/, '读取后应自动跳转，不再要求点击定位');
+  const js = await (await fetch(`${base}/app.js`)).text();
+  assert.match(js, /scrollToScheduleGrid/);
+  assert.match(js, /showScheduleGuide/);
+  const css = await (await fetch(`${base}/availability.css`)).text();
+  assert.match(css, /\.schedule-guide\{/);
+  assert.match(css, /\.availability-scroll-hint\{/);
+});
+
 test('会话接口下发 HttpOnly 站点 Cookie', async () => {
   const { json, cookie } = await withSession();
   assert.equal(json.ok, true);
@@ -184,10 +199,10 @@ test('完整流程：成员提交课表，管理员生成 15 个时段的值班�
   const mondaySecond = roster.roster[0];
   assert.equal(mondaySecond.day, 1);
   assert.equal(mondaySecond.shift, '第二大节');
-  // 甲第二大节有课，只剩乙（智创组）可用，人数不足两人
+  // 甲第二大节有课，只剩乙（智创组）可用；优先保证时段有人，只有 1 人即为 partial
   assert.equal(mondaySecond.assignees.length, 1);
   assert.equal(mondaySecond.assignees[0].name, '李四');
-  assert.equal(mondaySecond.status, 'short');
+  assert.equal(mondaySecond.status, 'partial');
 
   const mondayThird = roster.roster[1];
   assert.equal(mondayThird.shift, '第三大节');
@@ -203,9 +218,11 @@ test('完整流程：成员提交课表，管理员生成 15 个时段的值班�
   }
 
   const week3 = await (await fetch(`${base}/api/admin/roster?week=3`, { headers: { Cookie: adminCookie } })).json();
-  // 只有两人：每天第一个时段排满这两人，之后时段因“一天一班”空着
+  // 只有两人：优先每人每天一个时段、铺满更多时段（两天各两班），而不是把同一班凑成两人
   const mondayWeek3 = week3.roster.filter(s => s.day === 1);
-  assert.equal(mondayWeek3[0].assignees.length, 2);
+  assert.equal(mondayWeek3.filter(s => s.assignees.length > 0).length, 2);
+  assert.ok(mondayWeek3.every(s => s.assignees.length <= 1));
+  assert.equal(week3.summary.totalDuties, 4);
   const perDay = new Map();
   for (const slot of week3.roster) {
     for (const person of slot.assignees) perDay.set(`${slot.day}|${person.name}`, true);
@@ -216,6 +233,20 @@ test('完整流程：成员提交课表，管理员生成 15 个时段的值班�
 test('成员无法通过公开接口生成值班表', async () => {
   const res = await fetch(`${base}/api/roster?week=1`);
   assert.equal(res.status, 403);
+});
+
+test('导出值班表 Excel：需要管理员登录，返回 xlsx', async () => {
+  const denied = await fetch(`${base}/api/admin/roster.xlsx?week=1`);
+  assert.equal(denied.status, 401);
+
+  const { cookie } = await adminLogin();
+  const res = await fetch(`${base}/api/admin/roster.xlsx?week=1`, { headers: { Cookie: cookie } });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type') || '', /spreadsheetml\.sheet/);
+  assert.match(res.headers.get('content-disposition') || '', /\.xlsx/);
+  const body = Buffer.from(await res.arrayBuffer());
+  assert.equal(body.slice(0, 2).toString('latin1'), 'PK', '应是 zip 结构的 xlsx');
+  assert.ok(body.length > 1000, '文件不应为空');
 });
 
 test('未登录无法访问后台接口', async () => {
@@ -367,12 +398,16 @@ test('管理员可以移除成员，成员随后可重新提交', async () => {
 });
 
 test('管理员可以手动调整某个时段的值班人员', async () => {
+  const { cookie } = await withSession('张三');
+  await post('/api/members', JSON.stringify({ dept: '网安组', courses: [] }), cookie);
+  await post('/api/members', JSON.stringify({ name: '李四', dept: '智创组', courses: [] }), cookie);
+  await post('/api/members', JSON.stringify({ name: '王五', dept: '媒体组', courses: [] }), cookie);
   const { cookie: adminCookie } = await adminLogin();
   const auth = { 'Content-Type': 'application/json', Cookie: adminCookie };
 
   const base0 = await (await fetch(`${base}/api/admin/roster?week=4`, { headers: { Cookie: adminCookie } })).json();
   const slot = base0.roster[0];
-  const someone = base0.members[0].name;
+  const someone = '李四';
 
   const saved = await fetch(`${base}/api/admin/roster/override`, {
     method: 'POST',
@@ -383,6 +418,7 @@ test('管理员可以手动调整某个时段的值班人员', async () => {
   const updated = await saved.json();
   const edited = updated.roster.find(s => s.day === slot.day && s.shift === slot.shift);
   assert.deepEqual(edited.assignees.map(a => a.name), [someone]);
+  assert.ok(Object.values(updated.counts).every(count => count <= 2), '手动安排也必须满足每人每周上限');
   assert.equal(edited.manual, true);
   assert.ok(updated.summary.manualSlots >= 1);
 
@@ -400,6 +436,8 @@ test('管理员可以手动调整某个时段的值班人员', async () => {
 });
 
 test('手动调整会校验人数、成员与登录状态', async () => {
+  const { cookie } = await withSession('限制同学');
+  await post('/api/members', JSON.stringify({ dept: '智创组', courses: [] }), cookie);
   const { cookie: adminCookie } = await adminLogin();
   const auth = { 'Content-Type': 'application/json', Cookie: adminCookie };
 
@@ -423,6 +461,18 @@ test('手动调整会校验人数、成员与登录状态', async () => {
     body: JSON.stringify({ week: 4, day: 1, shift: '第一大节', names: ['甲'] })
   });
   assert.equal(badShift.status, 400);
+
+  await fetch(`${base}/api/admin/roster/override`, {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({ week: 4, day: 1, shift: '第二大节', names: ['甲'] })
+  });
+  const tooFrequent = await fetch(`${base}/api/admin/roster/override`, {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({ week: 4, day: 2, shift: '第二大节', names: ['甲'] })
+  });
+  assert.equal(tooFrequent.status, 400, '每人每周超过两次必须拒绝保存');
 
   const anonymous = await fetch(`${base}/api/admin/roster/override`, {
     method: 'POST',

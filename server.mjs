@@ -1,10 +1,17 @@
 import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createApp } from './lib/app.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const localSimulationData = path.join(__dirname, 'data', 'simulation-groups.json');
+const dataFile = process.env.DATA_FILE || (process.env.NODE_ENV === 'production' || !fs.existsSync(localSimulationData) ? undefined : localSimulationData);
 
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '127.0.0.1';
 
-const { server, adminPassword, adminPasswordGenerated } = createApp();
+const { server, adminPassword, adminPasswordGenerated } = createApp({ ...(dataFile ? { dataFile } : {}) });
 
 function localAddresses() {
   const out = [];
