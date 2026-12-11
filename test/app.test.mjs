@@ -344,33 +344,44 @@ test('管理员可查看并修改成员课程和有事时段，排班随之更�
   assert.equal(onDisk.courses[0].name, '新课程');
 });
 
-test('没有成员令牌不能覆盖同名成员的课表', async () => {
+test('教务姓名相同即直接覆盖，不再要求原浏览器令牌', async () => {
   const { cookie } = await withSession('王小明');
-  const created = await (await post('/api/members', JSON.stringify({
+  const first = await post('/api/members', JSON.stringify({
     name: '小王', dept: '网安组',
     courses: [{ day: 1, weeks: [1], startPeriod: 1, endPeriod: 2 }]
-  }), cookie)).json();
+  }), cookie);
+  assert.equal(first.status, 200);
+  const firstBody = await first.json();
+  assert.equal(firstBody.updated, false);
 
-  const okUpdate = await post('/api/members', JSON.stringify({
-    name: '小王', dept: '网安组', token: created.memberToken,
+  // 换设备、换浏览器：没有任何令牌也应覆盖成功。
+  const overwrite = await post('/api/members', JSON.stringify({
+    name: '小王', dept: '智创组',
     courses: [{ day: 2, weeks: [1], startPeriod: 3, endPeriod: 4 }]
   }), cookie);
-  assert.equal(okUpdate.status, 200);
+  assert.equal(overwrite.status, 200);
+  const overwriteBody = await overwrite.json();
+  assert.equal(overwriteBody.updated, true, '应标记为覆盖更新');
+  assert.equal(overwriteBody.memberCount, firstBody.memberCount, '覆盖不新增成员');
+  const saved = JSON.parse(fs.readFileSync(dataFile, 'utf8')).org.members['王小明'];
+  assert.equal(saved.dept, '智创组');
+  assert.equal(saved.courses[0].day, 2);
 
-  const hijack = await post('/api/members', JSON.stringify({
-    name: '小王', dept: '网安组', token: 'not-the-right-token',
-    courses: [{ day: 5, weeks: [1], startPeriod: 9, endPeriod: 10 }]
+  const wrongToken = await post('/api/members', JSON.stringify({
+    name: '小王', dept: '媒体组', token: 'not-the-right-token',
+    courses: [{ day: 5, weeks: [1], startPeriod: 7, endPeriod: 8 }]
   }), cookie);
-  assert.equal(hijack.status, 403);
+  assert.equal(wrongToken.status, 200, '错误的旧令牌也不再阻挡覆盖');
 
   const renamed = await post('/api/members', JSON.stringify({
-    name: '王小明改名', dept: '网安组', token: created.memberToken,
+    name: '王小明改名', dept: '网安组', token: firstBody.memberToken,
     courses: [{ day: 2, weeks: [1], startPeriod: 3, endPeriod: 4 }]
   }), cookie);
   assert.equal(renamed.status, 200, '客户端填写的姓名应被忽略');
   const { cookie: adminCookie } = await adminLogin();
   const info = await (await fetch(`${base}/api/admin/info`, { headers: { Cookie: adminCookie } })).json();
   assert.equal(info.members.some(m => m.name === '王小明改名'), false);
+  assert.equal(info.memberCount, overwriteBody.memberCount, '改名不会产生新成员');
 });
 
 test('单周与固定有事设置持久化并影响后台排班', async () => {
@@ -380,14 +391,14 @@ test('单周与固定有事设置持久化并影响后台排班', async () => {
   }), cookie);
   assert.equal(saved.status, 200);
   const { memberToken } = await saved.json();
-  const mine = await fetch(`${base}/api/members/mine`, { headers: { Cookie: cookie, 'X-Member-Token': memberToken } });
+  // 只带教务会话即可读回自己的记录，不需要成员令牌。
+  const mine = await fetch(`${base}/api/members/mine`, { headers: { Cookie: cookie } });
   assert.equal(mine.status, 200);
   assert.deepEqual((await mine.json()).unavailable, { weekly: ['1-5'], weeks: { '3': ['1-3'] } });
-  const other = await fetch(`${base}/api/members/mine`, { headers: { Cookie: cookie, 'X-Member-Token': 'wrong-token' } });
-  assert.equal(other.status, 403);
+  // 另一教务账号去读，看到的是自己的（未提交）状态，而不是这份记录。
   const { cookie: differentUser } = await withSession('另一同学');
   const mismatched = await fetch(`${base}/api/members/mine`, { headers: { Cookie: differentUser, 'X-Member-Token': memberToken } });
-  assert.equal(mismatched.status, 403);
+  assert.equal(mismatched.status, 404);
   const persisted = JSON.parse(fs.readFileSync(dataFile, 'utf8')).org.members['有事同学'];
   assert.deepEqual(persisted.unavailable, { weekly: ['1-5'], weeks: { '3': ['1-3'] } });
   const { cookie: adminCookie } = await adminLogin();
@@ -444,7 +455,8 @@ test('管理员可以移除成员，成员随后可重新提交', async () => {
     name: '小李改名', dept: '智创组', token: created.memberToken,
     courses: [{ day: 4, weeks: [1], startPeriod: 3, endPeriod: 4 }]
   }), cookie);
-  assert.equal(staleToken.status, 403, '旧令牌不可用来改名注册');
+  assert.equal(staleToken.status, 200, '姓名只取自教务系统，旧令牌不影响写入');
+  assert.equal((await staleToken.json()).updated, false, '移除后重新提交按新增处理');
 
   const again = await post('/api/members', JSON.stringify({
     name: '小李', dept: '智创组',

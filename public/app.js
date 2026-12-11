@@ -440,10 +440,8 @@ function renderCourses() {
 async function restoreAvailability() {
   const revision = availabilityRevision;
   const currentSchedule = schedule;
-  const token = localStorage.getItem('memberToken');
-  if (!token) return;
   try {
-    const saved = await api('/api/members/mine', { headers: { 'X-Member-Token': token } });
+    const saved = await api('/api/members/mine');
     if (schedule !== currentSchedule || revision !== availabilityRevision || saved.semester !== schedule.semester) return;
     unavailable = saved.unavailable || { weekly: [], weeks: {} };
     $('availabilitySaveStatus').textContent = '已恢复你上次提交的有事标记。';
@@ -599,27 +597,20 @@ $('saveMember').onclick = async () => {
 
   await withBusy($('saveMember'), '提交中…', async () => {
     try {
-      const previousName = localStorage.getItem('memberName');
-      const token = previousName === name ? localStorage.getItem('memberToken') : null;
       const data = await api('/api/members', {
         method: 'POST',
         body: JSON.stringify({
           dept, semester: schedule.semester, courses: schedule.courses,
-          unavailable,
-          token: token || undefined
+          unavailable
         })
       });
       localStorage.setItem('memberName', name);
       localStorage.setItem('memberDept', dept);
-      if (data.memberToken) localStorage.setItem('memberToken', data.memberToken);
       $('availabilitySaveStatus').textContent = '本次有事标记已保存，可返回第 2 步查看。';
-      status('memberStatus', '提交成功。管理员排好班后会统一发布值班表。', 'success');
+      status('memberStatus', data.updated ? '已更新你的课表：之前的记录已直接覆盖。' : '提交成功。管理员排好班后会统一发布值班表。', 'success');
       $('memberStatus').scrollIntoView({ behavior: 'smooth', block: 'center' });
     } catch (e) {
-      const message = e.status === 403
-        ? e.message
-        : `提交失败：${e.message}`;
-      status('memberStatus', message, 'error');
+      status('memberStatus', `提交失败：${e.message}`, 'error');
     }
   });
 };
