@@ -58,14 +58,22 @@ test('值班表 Excel：表头、部门/职位/班级列与轮空', () => {
   assert.ok(xml.includes(FOOTER_NOTE.slice(0, 12)), '应包含底部说明');
 });
 
-test('值班表 Excel：同班多行合并星期与时间段', () => {
+test('值班表 Excel：星期按天整列合并、时间段按班次合并', () => {
   const xml = buildDutySheetXml(rosterToAssign(sampleRoster, profiles));
-  assert.ok(xml.includes('<mergeCell ref="A2:A3"/>'), '同一时段两人应合并星期列');
+  assert.ok(xml.includes('<mergeCell ref="A2:A5"/>'), '周一 4 行（含轮空）应共用一个星期单元格');
+  assert.ok(xml.includes('<mergeCell ref="A6:A8"/>'), '周二 3 行应共用一个星期单元格');
   assert.ok(xml.includes('<mergeCell ref="B2:B3"/>'), '同一时段两人应合并时间段列');
+  assert.ok(!xml.includes('<mergeCell ref="A2:A3"/>'), '星期不应只按单个班次合并');
   const merges = xml.match(/<mergeCell ref="[^"]+"\/>/g) || [];
   assert.ok(merges.some(ref => ref.includes(':F')), '底部说明应整行合并');
 });
 
+test('值班表 Excel：星期只写在当天第一行', () => {
+  const xml = buildDutySheetXml(rosterToAssign(sampleRoster, profiles));
+  const dayCells = [...xml.matchAll(/<c r="A\d+"[^>]*>(.*?)<\/c>/g)].map(match => match[1]);
+  assert.equal(dayCells.filter(cell => cell.includes('周一')).length, 1, '周一应只在首行出现一次');
+  assert.equal(dayCells.filter(cell => cell.includes('周二')).length, 1, '周二应只在首行出现一次');
+});
 test('值班表 Excel：不显示空时段时不留轮空行', () => {
   const xml = buildDutySheetXml(rosterToAssign(sampleRoster, profiles), { includeEmptySlots: false });
   assert.ok(!xml.includes('轮空'));
