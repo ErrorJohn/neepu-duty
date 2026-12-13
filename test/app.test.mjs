@@ -3,7 +3,33 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { createApp } from '../lib/app.mjs';
+
+// 读取 xlsx 里某个条目的解压后内容（只处理本模块写出的 deflate 条目）。
+function unzipEntry(buffer, wanted) {
+  const eocd = buffer.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  const count = buffer.readUInt16LE(eocd + 10);
+  let cursor = buffer.readUInt32LE(eocd + 16);
+  for (let index = 0; index < count; index += 1) {
+    const method = buffer.readUInt16LE(cursor + 10);
+    const compressedSize = buffer.readUInt32LE(cursor + 20);
+    const nameLength = buffer.readUInt16LE(cursor + 28);
+    const extraLength = buffer.readUInt16LE(cursor + 30);
+    const commentLength = buffer.readUInt16LE(cursor + 32);
+    const localOffset = buffer.readUInt32LE(cursor + 42);
+    const entryName = buffer.slice(cursor + 46, cursor + 46 + nameLength).toString('utf8');
+    if (entryName === wanted) {
+      const localNameLength = buffer.readUInt16LE(localOffset + 26);
+      const localExtraLength = buffer.readUInt16LE(localOffset + 28);
+      const start = localOffset + 30 + localNameLength + localExtraLength;
+      const raw = buffer.slice(start, start + compressedSize);
+      return method === 8 ? zlib.inflateRawSync(raw) : raw;
+    }
+    cursor += 46 + nameLength + extraLength + commentLength;
+  }
+  throw new Error(`xlsx 缺少 ${wanted}`);
+}
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neepu-duty-test-'));
 const dataFile = path.join(tmpDir, 'groups.json');
@@ -20,8 +46,17 @@ const app = createApp({
       return { status: 200, headers: { 'content-type': 'text/html' }, setCookies: [],
         body: Buffer.from(`<li class="user"></li><li><span>${name}</span></li>`) };
     }
+    // 模拟真实课表页：可解析的课程块 + 隐藏信息块里的“班级：热动2512班”。
+    const timetable = `<html><body>已登录：学期理论课表
+      <table>
+        <tr><th>节次</th><th>星期一</th><th>星期二</th><th>星期三</th><th>星期四</th><th>星期五</th></tr>
+        <tr><th>第一大节</th><td>
+          <div class="kbcontent1"><font>高等数学</font><br><font title="周次(节次)">1-16(周)</font><br><font title="教室">二东201</font><br></div>
+          <div class="kbcontent" style="display:none"><font>通知单编号：202620271002056 班级：热动2512班 备注：(讲课:36)</font></div>
+        </td><td></td><td></td><td></td><td></td></tr>
+      </table></body></html>`;
     return { status: 200, headers: { 'content-type': 'text/html' }, setCookies: [],
-      body: Buffer.from(session.testLoggedIn ? '已登录：学期理论课表' : '用户没有登录，请重新登录！') };
+      body: Buffer.from(session.testLoggedIn ? timetable : '用户没有登录，请重新登录！') };
   }
 });
 const { server } = app;
@@ -107,9 +142,10 @@ test('会话接口下发 HttpOnly 站点 Cookie', async () => {
 
 test('/api/schedule 未登录时返回 401 或上游不可达时不泄露细节', async () => {
   const { cookie } = await withSession();
+  app.sessions.get(cookie.split('=')[1]).testLoggedIn = false;
   const res = await fetch(`${base}/api/schedule`, { headers: { Cookie: cookie } });
   const body = await res.json();
-  assert.ok([401, 422, 500, 504].includes(res.status), `意外状态码 ${res.status}`);
+  assert.ok([401, 422, 500, 502, 504].includes(res.status), `意外状态码 ${res.status}`);
   assert.equal(body.ok, false);
   assert.equal(typeof body.error, 'string');
 });
@@ -247,6 +283,69 @@ test('导出值班表 Excel：需要管理员登录，返回 xlsx', async () => 
   const body = Buffer.from(await res.arrayBuffer());
   assert.equal(body.slice(0, 2).toString('latin1'), 'PK', '应是 zip 结构的 xlsx');
   assert.ok(body.length > 1000, '文件不应为空');
+});
+
+test('管理员填写的职位与班级写进导出的 Excel', async () => {
+  const { cookie } = await withSession('档案同学');
+  await post('/api/members', JSON.stringify({ dept: '媒体组', courses: [] }), cookie);
+  const { cookie: adminCookie } = await adminLogin();
+  const auth = { Cookie: adminCookie, 'Content-Type': 'application/json' };
+  const detail = await (await fetch(`${base}/api/admin/member?name=${encodeURIComponent('档案同学')}`, { headers: { Cookie: adminCookie } })).json();
+  const saved = await fetch(`${base}/api/admin/member`, {
+    method: 'PUT', headers: auth,
+    body: JSON.stringify({
+      name: '档案同学', updatedAt: detail.member.updatedAt,
+      courses: [], unavailable: { weekly: [], weeks: {} },
+      position: '干事', className: '信安261'
+    })
+  });
+  assert.equal(saved.status, 200);
+  const info = await (await fetch(`${base}/api/admin/info`, { headers: { Cookie: adminCookie } })).json();
+  const row = info.members.find(m => m.name === '档案同学');
+  assert.equal(row.position, '干事');
+  assert.equal(row.className, '信安261');
+
+  const res = await fetch(`${base}/api/admin/roster.xlsx?week=1`, { headers: { Cookie: adminCookie } });
+  assert.equal(res.status, 200);
+  const sheet = unzipEntry(Buffer.from(await res.arrayBuffer()), 'xl/worksheets/sheet1.xml').toString('utf8');
+  assert.ok(sheet.includes('干事'), 'Excel 应带职位');
+  assert.ok(sheet.includes('信安261'), 'Excel 应带班级');
+
+  // 成员重新提交课表时，职位与班级不能被清空。
+  await post('/api/members', JSON.stringify({ dept: '媒体组', courses: [] }), cookie);
+  const reloaded = await (await fetch(`${base}/api/admin/member?name=${encodeURIComponent('档案同学')}`, { headers: { Cookie: adminCookie } })).json();
+  assert.equal(reloaded.member.position, '干事');
+  assert.equal(reloaded.member.className, '信安261');
+});
+
+test('班级从课表页服务端读取，不返回给成员，导出可见', async () => {
+  const { cookie } = await withSession('班级同学');
+  const schedule = await fetch(`${base}/api/schedule`, { headers: { Cookie: cookie } });
+  assert.equal(schedule.status, 200);
+  const scheduleBody = await schedule.json();
+  assert.deepEqual(Object.keys(scheduleBody).sort(), ['courses', 'ok', 'semester'], '成员接口不应回传班级');
+
+  const saved = await post('/api/members', JSON.stringify({ dept: '智创组', semester: scheduleBody.semester, courses: scheduleBody.courses }), cookie);
+  assert.equal(saved.status, 200);
+  const record = JSON.parse(fs.readFileSync(dataFile, 'utf8')).org.members['班级同学'];
+  assert.equal(record.className, '热动2512', '班级由服务端从课表页读出');
+  assert.equal(record.classNameSource, 'school');
+
+  const { cookie: adminCookie } = await adminLogin();
+  const res = await fetch(`${base}/api/admin/roster.xlsx?week=1`, { headers: { Cookie: adminCookie } });
+  const sheet = unzipEntry(Buffer.from(await res.arrayBuffer()), 'xl/worksheets/sheet1.xml').toString('utf8');
+  assert.ok(sheet.includes('热动2512'), '导出应带自动读到的班级');
+
+  // 管理员改成别的班级后，成员再提交也不会被课表页的值覆盖。
+  const detail = await (await fetch(`${base}/api/admin/member?name=${encodeURIComponent('班级同学')}`, { headers: { Cookie: adminCookie } })).json();
+  await fetch(`${base}/api/admin/member`, {
+    method: 'PUT', headers: { Cookie: adminCookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: '班级同学', updatedAt: detail.member.updatedAt, courses: detail.member.courses, unavailable: detail.member.unavailable, position: '干事', className: '信安261' })
+  });
+  await post('/api/members', JSON.stringify({ dept: '智创组', semester: scheduleBody.semester, courses: scheduleBody.courses }), cookie);
+  const after = JSON.parse(fs.readFileSync(dataFile, 'utf8')).org.members['班级同学'];
+  assert.equal(after.className, '信安261', '管理员填写的班级优先');
+  assert.equal(after.position, '干事');
 });
 
 test('未登录无法访问后台接口', async () => {

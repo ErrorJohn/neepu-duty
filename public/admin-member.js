@@ -109,6 +109,8 @@ async function openMemberEditor(name) {
       ...member.courses.flatMap(course => course.weeks || []), ...Object.keys(member.unavailable.weeks).map(Number)));
     $('memberWeek').innerHTML = Array.from({ length: maxWeek }, (_, index) => `<option value="${index + 1}">第 ${index + 1} 周</option>`).join('');
     $('memberWeek').value = String(Math.min(Number($('week').value) || 1, maxWeek));
+    $('memberPosition').value = member.position || '';
+    $('memberClass').value = member.className || '';
     renderMemberCourses();
     renderMemberGrid();
     memberEditStatus('更改会在保存后参与重新排班。');
@@ -154,7 +156,8 @@ $('saveMemberEdit').onclick = async () => {
     if (!confirm(`保存「${member.name}」的课表和有事时段，并重新计算排班？`)) return;
     $('saveMemberEdit').disabled = true;
     const result = await api('/api/admin/member', { method: 'PUT', body: JSON.stringify({
-      name: member.name, updatedAt: member.updatedAt, courses, unavailable: member.unavailable
+      name: member.name, updatedAt: member.updatedAt, courses, unavailable: member.unavailable,
+      position: $('memberPosition').value.trim(), className: $('memberClass').value.trim()
     }) });
     member.updatedAt = result.updatedAt;
     closeMemberEditor();

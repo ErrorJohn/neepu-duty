@@ -55,6 +55,10 @@
     <div class="member-dialog-head"><h2 id="memberDialogTitle">成员课表</h2><button type="button" id="closeMemberDialog" class="secondary">关闭</button></div>
     <p class="muted">红色为有课，黄色为有事，绿色为空闲。点击格子可为选中教学周标记或取消“有事”；也可设置每周固定有事。修改后点保存，再生成值班表。</p>
     <label class="member-week-label">查看教学周<select id="memberWeek" aria-label="查看成员课表教学周"></select></label>
+    <div class="member-profile-row">
+      <label>职位<input id="memberPosition" maxlength="20" placeholder="如 干事 / 部长"></label>
+      <label>班级<input id="memberClass" maxlength="40" placeholder="如 信安261"></label>
+    </div>
     <div class="member-grid-wrap"><table class="member-grid" aria-label="成员每周课表与空闲状态"><thead><tr><th>时段 / 星期</th><th>周一</th><th>周二</th><th>周三</th><th>周四</th><th>周五</th></tr></thead><tbody id="memberGrid"></tbody></table></div>
     <h3>课程明细</h3>
     <p class="muted">如需调整课程，修改对应课程的星期、节次和教学周；也可以删除或新增课程。请假只需在上方点击相应时段。</p>

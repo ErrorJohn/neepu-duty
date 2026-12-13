@@ -135,11 +135,12 @@ NEEPU duty scheduler listening on 0.0.0.0:8787
 后台「下载值班表 Excel」按原表版式生成 `值班表-第N周.xlsx`：
 
 - 工作表名「值班表」，6 列：星期 / 时间段 / 部门 / 职位 / 班级 / 值班人员；
-- 列宽、楷体、细黑边框与原表一致，同一时段的多人会合并「星期 / 时间段」两列；
+- 列宽、楷体、细黑边框与原表一致：「星期」按天整列合并，「时间段」按班次合并；
 - 默认**紧凑版：14pt 字号 + 26pt 行高，A4 纵向一页打完**（`fitToWidth=1 fitToHeight=1`，页边距 0.35 英寸）；
 - 需要大字版时用 `?layout=comfortable`（18pt / 40pt 行高，按天分页、每页重复表头），本地可 `node tools/export-roster.mjs 1 输出.xlsx data/simulation-groups.json comfortable`；
 - 空时段显示「轮空」；底部合并一行（46pt），写换班规则与值班地点（信息中心 502 室）；
-- 「职位 / 班级」来自名单：`python tools/import-roster.py 名单.xlsx` 生成 `data/member-profiles.json`，没有档案的人这两列留空；
+- 「班级」在成员提交时由服务端从课表页自动读取（`班级：热动2512班`），只存档用于导出，不在成员页面显示；「职位」教务系统没有，由管理员在后台「查看 / 修改」里填写；
+- 导出优先级：成员记录里管理员填写的值 > 名单档案 `data/member-profiles.json`（`python tools/import-roster.py 名单.xlsx` 生成）> 留空；
 - 生成逻辑在 `lib/roster-xlsx.mjs`（零依赖手写 xlsx，服务器只要 Node 就能导出）；原 Python 模板保留在 `legacy/xlsx_export_reference.py` 作为版式参考；
 - 本地不想开服务器时可以直接 `node tools/export-roster.mjs 1`（第 1 周 → `data/值班表-第1周.xlsx`）。
 
